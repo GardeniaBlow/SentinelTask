@@ -2275,14 +2275,16 @@ pub fn simulate_user_keys(keys: &[(u16, bool)]) {
 }
 
 /// Title of the status overlay window (see `ui::app`).
-pub const OVERLAY_TITLE: &str = "SentinelTask status";
+pub fn overlay_title() -> &'static str {
+    tr!("SentinelTask status")
+}
 
 /// Make the status overlay impossible to activate: when the main window is
 /// minimized Windows activates the next window in z-order, which could be
 /// the always-on-top overlay — and then the user's keystrokes would go to it
 /// instead of their game. WS_EX_NOACTIVATE prevents that.
 pub fn make_overlay_unfocusable() -> bool {
-    let title = wide(OVERLAY_TITLE);
+    let title = wide(overlay_title());
     unsafe {
         let hwnd = FindWindowW(null(), title.as_ptr());
         if hwnd.is_null() {
@@ -2310,7 +2312,7 @@ pub fn key_is_down(code: u16) -> bool {
 /// State of the status overlay window, for the self-test:
 /// `(exists, never_activates, click_through, is_foreground)`.
 pub fn overlay_window_state() -> (bool, bool, bool, bool) {
-    let title = wide(OVERLAY_TITLE);
+    let title = wide(overlay_title());
     unsafe {
         let hwnd = FindWindowW(null(), title.as_ptr());
         if hwnd.is_null() {

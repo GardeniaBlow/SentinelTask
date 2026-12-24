@@ -248,7 +248,9 @@ pub fn point_is_own_window(_x: i32, _y: i32) -> bool {
 
 pub fn simulate_user_keys(_keys: &[(u16, bool)]) {}
 
-pub const OVERLAY_TITLE: &str = "SentinelTask status";
+pub fn overlay_title() -> &'static str {
+    tr!("SentinelTask status")
+}
 
 pub fn make_overlay_unfocusable() -> bool {
     true

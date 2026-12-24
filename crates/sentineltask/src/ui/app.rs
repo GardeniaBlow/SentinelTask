@@ -1765,7 +1765,7 @@ impl SentinelApp {
             palette: p,
         };
         let builder = egui::ViewportBuilder::default()
-            .with_title(tr!("SentinelTask status"))
+            .with_title(platform::overlay_title())
             .with_inner_size(size)
             .with_position(pos)
             .with_decorations(false)
