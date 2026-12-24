@@ -6,6 +6,7 @@
 //! nothing.
 
 use sentinel_core::keys::Hotkey;
+use sentinel_core::tr;
 use sentinel_core::EventKind;
 
 #[cfg(windows)]
@@ -59,11 +60,11 @@ impl HotkeyAction {
 
     pub fn label(self) -> &'static str {
         match self {
-            HotkeyAction::Record => "Record",
-            HotkeyAction::Play => "Play",
-            HotkeyAction::Pause => "Pause / resume",
-            HotkeyAction::EmergencyStop => "Emergency stop",
-            HotkeyAction::Clicker => "Auto-clicker",
+            HotkeyAction::Record => tr!("Record"),
+            HotkeyAction::Play => tr!("Play"),
+            HotkeyAction::Pause => tr!("Pause / resume"),
+            HotkeyAction::EmergencyStop => tr!("Emergency stop"),
+            HotkeyAction::Clicker => tr!("Auto-clicker"),
         }
     }
 
@@ -117,14 +118,21 @@ pub struct HotkeyRegistration {
 /// Prefix of the message for a hotkey that another program has registered
 /// too. SentinelTask's keyboard hook still receives it, so it *works* — it
 /// is a warning (the other program may react as well), not a failure.
-pub const SHARED_HOTKEY_PREFIX: &str = "Also used by another program";
+pub fn shared_hotkey_prefix() -> &'static str {
+    tr!("Also used by another program")
+}
+
+/// Apply a UI language setting, resolving `System` against the OS language.
+pub fn apply_language(lang: sentinel_core::i18n::Language) {
+    sentinel_core::i18n::apply(lang, system_language_is_chinese());
+}
 
 impl HotkeyRegistration {
     /// The hotkey will not work at all.
     pub fn is_broken(&self) -> bool {
         self.error
             .as_deref()
-            .is_some_and(|e| !e.starts_with(SHARED_HOTKEY_PREFIX))
+            .is_some_and(|e| !e.starts_with(shared_hotkey_prefix()))
     }
 }
 

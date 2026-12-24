@@ -1,6 +1,7 @@
 //! Small formatting helpers shared by the UI and CLI.
 
 /// `1h 02m 03s`, `4m 05s`, `12.3s`, `250 ms`.
+use crate::tr;
 pub fn format_duration_us(us: u64) -> String {
     let ms = us / 1000;
     if ms < 1000 {
@@ -63,7 +64,7 @@ pub fn sanitize_file_name(name: &str) -> String {
         .collect();
     s = s.trim().trim_end_matches(['.', ' ']).to_string();
     if s.is_empty() {
-        s = "Untitled".into();
+        s = tr!("Untitled").into();
     }
     if RESERVED.iter().any(|r| r.eq_ignore_ascii_case(&s)) {
         s.push('_');
@@ -91,7 +92,7 @@ mod tests {
     #[test]
     fn file_names() {
         assert_eq!(sanitize_file_name("a/b:c*?"), "a_b_c__");
-        assert_eq!(sanitize_file_name("  "), "Untitled");
+        assert_eq!(sanitize_file_name("  "), tr!("Untitled"));
         assert_eq!(sanitize_file_name("con"), "con_");
         assert_eq!(sanitize_file_name("farm..."), "farm");
     }

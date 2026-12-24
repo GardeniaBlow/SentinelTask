@@ -5,6 +5,7 @@
 //! preserved exactly (RESEARCH §1 #11) and so scheduling never has to deal
 //! with tick wrap-around.
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::coords::Rect;
@@ -47,11 +48,11 @@ impl MouseButton {
 
     pub fn label(self) -> &'static str {
         match self {
-            MouseButton::Left => "Left",
-            MouseButton::Right => "Right",
-            MouseButton::Middle => "Middle",
-            MouseButton::X1 => "Back (X1)",
-            MouseButton::X2 => "Forward (X2)",
+            MouseButton::Left => tr!("Left"),
+            MouseButton::Right => tr!("Right"),
+            MouseButton::Middle => tr!("Middle"),
+            MouseButton::X1 => tr!("Back (X1)"),
+            MouseButton::X2 => tr!("Forward (X2)"),
         }
     }
 }

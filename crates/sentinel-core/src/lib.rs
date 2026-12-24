@@ -12,6 +12,7 @@ pub mod clicker;
 pub mod coords;
 pub mod edit;
 pub mod format;
+pub mod i18n;
 pub mod keys;
 pub mod model;
 pub mod normalize;
@@ -20,6 +21,9 @@ pub mod rec;
 pub mod settings;
 pub mod state;
 pub mod util;
+
+// Generated translation table and the `tr!` macro (see `i18n`).
+mod i18n_tr;
 
 pub use coords::Rect;
 pub use model::{Event, EventKind, Key, Macro, MacroMeta, MouseButton, ScreenInfo, TargetWindow};

@@ -15,6 +15,7 @@ mod platform;
 mod ui;
 mod update;
 
+use sentinel_core::tr;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicIsize, Ordering};
 
@@ -81,7 +82,7 @@ fn install_panic_hook() {
 
 fn run_gui(launch: ui::app::LaunchOptions) -> ExitCode {
     let title = match &launch.embedded {
-        Some(m) => format!("{} — SentinelTask player", m.meta.name),
+        Some(m) => tr!("{} — SentinelTask player", m.meta.name),
         None => "SentinelTask".to_string(),
     };
     let icon = egui::IconData {
@@ -153,11 +154,17 @@ fn run_gui(launch: ui::app::LaunchOptions) -> ExitCode {
         }
     }
     if let Ok(out) = std::env::var("SENTINEL_SELFTEST") {
-        let _ = std::fs::write(out, format!("FAIL: could not open a window: {last_err}"));
+        let _ = std::fs::write(
+            out,
+            tr!("FAIL: could not open a window: {last_err}", last_err = last_err),
+        );
     } else {
         platform::show_error_box(
             "SentinelTask",
-            &format!("SentinelTask could not open its window:\n\n{last_err}"),
+            &tr!(
+                "SentinelTask could not open its window:\n\n{last_err}",
+                last_err = last_err
+            ),
         );
     }
     ExitCode::FAILURE
@@ -176,6 +183,11 @@ fn main() -> ExitCode {
     platform::init_process();
     let paths = paths::Paths::detect();
     logging::init(&paths.log_dir);
+    // The saved UI language applies to the command line as well as the window.
+    let startup_settings = std::fs::read_to_string(paths.settings_file())
+        .map(|s| sentinel_core::settings::Settings::from_json(&s))
+        .unwrap_or_default();
+    platform::apply_language(startup_settings.ui.language);
     install_panic_hook();
     start_memlog();
     log_info!("SentinelTask {} starting", sentinel_core::APP_VERSION);
@@ -187,7 +199,7 @@ fn main() -> ExitCode {
         Ok(c) => c,
         Err(e) => {
             platform::attach_parent_console();
-            eprintln!("error: {e}\n\n{}", cli::HELP);
+            eprintln!("{}", tr!("error: {e}\n\n{}", cli::help(), e = e));
             return ExitCode::from(64);
         }
     };
@@ -200,7 +212,7 @@ fn main() -> ExitCode {
         }
         cli::Command::Help => {
             platform::attach_parent_console();
-            println!("{}", cli::HELP);
+            println!("{}", cli::help());
             0
         }
         cli::Command::Version => {

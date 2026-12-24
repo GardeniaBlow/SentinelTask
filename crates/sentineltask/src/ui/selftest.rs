@@ -195,7 +195,7 @@ fn scenarios() -> Vec<Scenario> {
                 act("press emergency stop", press(|a| a.settings.hotkeys.emergency_stop)),
                 until("stopped", 3000, idle),
                 check("reported as stopped", |app| match &app.last_run {
-                    Some(r) if r.starts_with("Stopped") => Ok(()),
+                    Some(r) if r.starts_with("Stopped") || r.starts_with("已停止") => Ok(()),
                     other => Err(format!("last run {other:?}")),
                 }),
                 act("restore window", |_, ctx| {
@@ -268,7 +268,7 @@ fn scenarios() -> Vec<Scenario> {
                 }),
                 until("finished", 6000, idle),
                 check("finished all passes on time", |app| match &app.last_run {
-                    Some(r) if r.starts_with("Finished — 3 passes") => Ok(()),
+                    Some(r) if r.starts_with("Finished — 3 passes") || r.starts_with("已完成 — 3 轮") => Ok(()),
                     other => Err(format!("last run {other:?}")),
                 }),
                 step("cursor at final point", 1500, |_, _| {
@@ -426,7 +426,7 @@ fn scenarios() -> Vec<Scenario> {
                 }),
                 until("stopped", 3000, idle),
                 check("stopped because of the key", |app| match &app.last_run {
-                    Some(r) if r.contains("a key was pressed") => Ok(()),
+                    Some(r) if r.contains("a key was pressed") || r.contains("按下了按键") => Ok(()),
                     other => Err(format!("last run {other:?}")),
                 }),
                 act("restore", |app, _| app.settings.safety.stop_on_user_key = false),

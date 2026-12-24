@@ -6,6 +6,7 @@
 //! tried and the one producing the most sensible event stream wins.
 
 use crate::model::{Event, EventKind, Key, Macro, MouseButton};
+use crate::tr;
 
 pub const RECORD_SIZE: usize = 20;
 const HEADER_CANDIDATES: [usize; 5] = [0, 4, 8, 12, 16];
@@ -78,8 +79,8 @@ pub enum RecError {
 impl std::fmt::Display for RecError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            RecError::Empty => write!(f, "the file is empty"),
-            RecError::Unrecognised => write!(f, "this doesn't look like a TinyTask .rec recording"),
+            RecError::Empty => f.write_str(tr!("the file is empty")),
+            RecError::Unrecognised => f.write_str(tr!("this doesn't look like a TinyTask .rec recording")),
         }
     }
 }
@@ -222,9 +223,9 @@ pub fn import(bytes: &[u8], name: &str) -> Result<Macro, RecError> {
     let (header, msgs) = parse_records(bytes)?;
     let mut m = Macro::new(name);
     m.events = to_events(&msgs);
-    m.meta.source = format!(
+    m.meta.source = tr!(
         "Imported from TinyTask .rec ({} records, {header}-byte header). Positions are as TinyTask saw them; if clicks are off on a scaled display, use the Editor's Rescale tool.",
-        msgs.len()
+        msgs.len(), header = header
     );
     Ok(m)
 }

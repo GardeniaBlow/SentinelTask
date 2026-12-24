@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::clicker::ClickerConfig;
+use crate::i18n::Language;
 use crate::keys::{vk, Hotkey};
 use crate::playback::PlaybackOptions;
 
@@ -152,6 +153,8 @@ impl Default for SafetySettings {
 #[serde(default)]
 pub struct UiSettings {
     pub theme: Theme,
+    /// UI language: follow the system, English or 简体中文.
+    pub language: Language,
     pub overlay: OverlayCorner,
     /// Minimise the main window while recording / playing.
     pub minimize_while_running: bool,
@@ -166,6 +169,7 @@ impl Default for UiSettings {
     fn default() -> Self {
         Self {
             theme: Theme::Dark,
+            language: Language::System,
             overlay: OverlayCorner::TopRight,
             minimize_while_running: false,
             compact: false,

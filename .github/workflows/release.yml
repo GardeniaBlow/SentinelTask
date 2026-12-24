@@ -39,6 +39,8 @@ jobs:
         run: packaging/make-dist.sh build/SentinelTask.exe
       - uses: softprops/action-gh-release@v2
         with:
+          name: "SentinelTask 简体中文版 ${{ github.ref_name }}"
+          body_path: .github/RELEASE_NOTES.md
           files: |
             dist/SentinelTask-*-setup.exe
             dist/SentinelTask-*-installer.zip

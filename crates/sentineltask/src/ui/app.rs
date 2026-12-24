@@ -1,5 +1,6 @@
 //! Application state and the top-level frame.
 
+use sentinel_core::tr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -35,14 +36,16 @@ pub enum Page {
 }
 
 impl Page {
-    const NAV: [(Page, Icon, &'static str); 6] = [
-        (Page::Recorder, Icon::Record, "Recorder"),
-        (Page::Library, Icon::Library, "Library"),
-        (Page::Editor, Icon::Edit, "Editor"),
-        (Page::Clicker, Icon::Clicker, "Auto Clicker"),
-        (Page::Settings, Icon::Settings, "Settings"),
-        (Page::About, Icon::Info, "About"),
-    ];
+    fn nav() -> [(Page, Icon, &'static str); 6] {
+        [
+            (Page::Recorder, Icon::Record, tr!("Recorder")),
+            (Page::Library, Icon::Library, tr!("Library")),
+            (Page::Editor, Icon::Edit, tr!("Editor")),
+            (Page::Clicker, Icon::Clicker, tr!("Auto Clicker")),
+            (Page::Settings, Icon::Settings, tr!("Settings")),
+            (Page::About, Icon::Info, tr!("About")),
+        ]
+    }
 }
 
 /// The macro currently loaded.
@@ -245,6 +248,9 @@ impl SentinelApp {
         let settings = std::fs::read_to_string(paths.settings_file())
             .map(|s| Settings::from_json(&s))
             .unwrap_or_default();
+        platform::apply_language(settings.ui.language);
+        // Chinese text needs a CJK font; the bundled egui fonts only cover Latin.
+        theme::install_cjk_font(&cc.egui_ctx);
         platform::set_virtual_key_injection(settings.safety.virtual_key_injection);
         let (service, events_rx, capture_rx) = Service::start(waker_for(&cc.egui_ctx));
         let hotkey_status = service.register_hotkeys(&settings.hotkeys);
@@ -320,7 +326,7 @@ impl SentinelApp {
             if !app.settings.updates.last_run_version.is_empty() {
                 app.toast(
                     ToastKind::Ok,
-                    format!("Updated to SentinelTask {}.", sentinel_core::APP_VERSION),
+                    tr!("Updated to SentinelTask {}.", sentinel_core::APP_VERSION),
                 );
             }
             app.settings.updates.last_run_version = sentinel_core::APP_VERSION.into();
@@ -429,16 +435,16 @@ impl SentinelApp {
                 self.toast(
                     ToastKind::Ok,
                     if is_rec {
-                        format!("Imported TinyTask recording ({n} events). Save it to keep it.")
+                        tr!("Imported TinyTask recording ({n} events). Save it to keep it.", n = n)
                     } else {
-                        format!("Opened “{}”", library::file_stem(path))
+                        tr!("Opened “{}”", library::file_stem(path))
                     },
                 );
                 log_info!("opened {}", path.display());
             }
             Err(e) => {
                 self.modal = Some(Modal::Message {
-                    title: "Couldn't open file".into(),
+                    title: tr!("Couldn't open file").into(),
                     text: e,
                 });
             }
@@ -456,11 +462,11 @@ impl SentinelApp {
     pub fn open_dialog(&mut self) {
         let dir = self.library.dir.clone();
         if let Some(p) = platform::open_file_dialog(
-            "Open macro",
+            tr!("Open macro"),
             &[
-                ("Macros", &["stmacro", "rec"]),
-                ("SentinelTask macro", &["stmacro"]),
-                ("TinyTask recording", &["rec"]),
+                (tr!("Macros"), &["stmacro", "rec"]),
+                (tr!("SentinelTask macro"), &["stmacro"]),
+                (tr!("TinyTask recording"), &["rec"]),
             ],
             Some(&dir),
         ) {
@@ -475,7 +481,7 @@ impl SentinelApp {
             Some(p) => p.clone(),
             None => {
                 let name = if doc.mac.meta.name.is_empty() {
-                    "Macro".to_string()
+                    tr!("Macro").to_string()
                 } else {
                     doc.mac.meta.name.clone()
                 };
@@ -490,8 +496,8 @@ impl SentinelApp {
         let name = sentinel_core::util::sanitize_file_name(&doc.mac.meta.name);
         let dir = self.library.dir.clone();
         match platform::save_file_dialog(
-            "Save macro as",
-            &[("SentinelTask macro", &["stmacro"])],
+            tr!("Save macro as"),
+            &[(tr!("SentinelTask macro"), &["stmacro"])],
             Some(&dir),
             &format!("{name}.stmacro"),
         ) {
@@ -519,7 +525,7 @@ impl SentinelApp {
                 self.settings.push_recent(&path.to_string_lossy());
                 self.mark_settings_dirty();
                 self.library.refresh();
-                self.toast(ToastKind::Ok, format!("Saved “{}”", library::file_stem(&path)));
+                self.toast(ToastKind::Ok, tr!("Saved “{}”", library::file_stem(&path)));
                 true
             }
             Err(e) => {
@@ -533,8 +539,8 @@ impl SentinelApp {
         let Some(doc) = self.doc.as_ref() else { return };
         let name = sentinel_core::util::sanitize_file_name(&doc.mac.meta.name);
         let Some(mut out) = platform::save_file_dialog(
-            "Export standalone player",
-            &[("Program", &["exe"])],
+            tr!("Export standalone player"),
+            &[(tr!("Program"), &["exe"])],
             None,
             &format!("{name}.exe"),
         ) else {
@@ -548,8 +554,8 @@ impl SentinelApp {
         match result {
             Ok(()) => {
                 self.modal = Some(Modal::Message {
-                    title: "Standalone player created".into(),
-                    text: format!(
+                    title: tr!("Standalone player created").into(),
+                    text: tr!(
                         "{}\n\nDouble-click it on any Windows PC to play this macro — no install needed. \
                      Some antivirus programs distrust unsigned programs that send keystrokes; \
                      if yours complains, that is why (see the README).",
@@ -557,7 +563,7 @@ impl SentinelApp {
                     ),
                 })
             }
-            Err(e) => self.toast(ToastKind::Error, format!("Export failed: {e}")),
+            Err(e) => self.toast(ToastKind::Error, tr!("Export failed: {e}", e = e)),
         }
     }
 
@@ -649,17 +655,17 @@ impl SentinelApp {
         let (events, target) = session.finish(stop_hotkey.as_ref());
         log_info!("recording stopped: {} events", events.len());
         if events.is_empty() {
-            self.toast(ToastKind::Warn, "Nothing was recorded.");
+            self.toast(ToastKind::Warn, tr!("Nothing was recorded."));
             return;
         }
         let ts = platform::local_timestamp();
-        let mut mac = Macro::new(format!("Recording {ts}"));
+        let mut mac = Macro::new(tr!("Recording {ts}", ts = ts));
         mac.meta.created = now_unix();
         mac.meta.modified = mac.meta.created;
         mac.meta.app_version = sentinel_core::APP_VERSION.into();
         mac.meta.screen = Some(self.screen);
         mac.meta.target = target;
-        mac.meta.source = "Recorded".into();
+        mac.meta.source = tr!("Recorded").into();
         mac.playback = self.settings.playback_defaults;
         mac.events = events;
         let suggested = mac.suggested_mouse_mode();
@@ -667,7 +673,7 @@ impl SentinelApp {
             mac.playback.mouse_mode = suggested;
             self.toast(
                 ToastKind::Info,
-                "The cursor was locked during recording (a 3D game?) — switched to Relative mouse mode.",
+                tr!("The cursor was locked during recording (a 3D game?) — switched to Relative mouse mode."),
             );
         }
         // Auto-save into the library so a recording is never lost.
@@ -690,11 +696,11 @@ impl SentinelApp {
             return;
         }
         let Some(doc) = self.doc.as_ref() else {
-            self.toast(ToastKind::Warn, "Record or open a macro first.");
+            self.toast(ToastKind::Warn, tr!("Record or open a macro first."));
             return;
         };
         if doc.mac.events.is_empty() {
-            self.toast(ToastKind::Warn, "This macro has no events.");
+            self.toast(ToastKind::Warn, tr!("This macro has no events."));
             return;
         }
         let mut events = doc.mac.events.clone();
@@ -751,17 +757,21 @@ impl SentinelApp {
         self.watch_armed = false;
         let s = handle.join();
         self.restore_window(ctx);
-        let summary = format!(
-            "{} pass{} in {}",
-            s.pass,
-            if s.pass == 1 { "" } else { "es" },
-            format_duration_us(s.elapsed_us)
-        );
+        let dur = format_duration_us(s.elapsed_us);
+        let summary = if s.pass == 1 {
+            tr!("{} pass in {}", s.pass, dur)
+        } else {
+            tr!("{} passes in {}", s.pass, dur)
+        };
         let msg = match &s.state {
-            RunState::Finished(FinishReason::Completed) => format!("Finished — {summary}."),
-            RunState::Finished(FinishReason::Stopped) => format!("Stopped — {summary}."),
+            RunState::Finished(FinishReason::Completed) => tr!("Finished — {summary}.", summary = summary),
+            RunState::Finished(FinishReason::Stopped) => tr!("Stopped — {summary}.", summary = summary),
             RunState::Finished(FinishReason::UserActivity(what)) => {
-                format!("Stopped because {what} — {summary}. (Safety setting)")
+                tr!(
+                    "Stopped because {what} — {summary}. (Safety setting)",
+                    what = what,
+                    summary = summary
+                )
             }
             _ => summary,
         };
@@ -769,7 +779,7 @@ impl SentinelApp {
         if s.blocked_inputs > 0 {
             self.toast(
                 ToastKind::Warn,
-                "Windows blocked some input. If the target runs as administrator, run SentinelTask as administrator too.",
+                tr!("Windows blocked some input. If the target runs as administrator, run SentinelTask as administrator too."),
             );
         }
         self.last_run = Some(msg.clone());
@@ -790,7 +800,7 @@ impl SentinelApp {
             }
             _ => self.toast(
                 ToastKind::Warn,
-                "Stop recording/playback before starting the auto-clicker.",
+                tr!("Stop recording/playback before starting the auto-clicker."),
             ),
         }
     }
@@ -801,7 +811,7 @@ impl SentinelApp {
             if let Mode::Clicking { handle } = std::mem::replace(&mut self.mode, Mode::Idle) {
                 let n = handle.join();
                 self.last_clicker_count = Some(n);
-                self.toast(ToastKind::Info, format!("Auto-clicker stopped after {n} clicks."));
+                self.toast(ToastKind::Info, tr!("Auto-clicker stopped after {n} clicks.", n = n));
             }
         }
     }
@@ -857,7 +867,7 @@ impl SentinelApp {
                     if let Some((x, y)) = p {
                         self.settings.clicker.location = sentinel_core::clicker::ClickLocation::Fixed { x, y };
                         self.mark_settings_dirty();
-                        self.toast(ToastKind::Ok, format!("Clicks will go to ({x}, {y})."));
+                        self.toast(ToastKind::Ok, tr!("Clicks will go to ({x}, {y}).", x = x, y = y));
                     }
                 }
             }
@@ -910,7 +920,7 @@ impl SentinelApp {
         self.reregister_hotkeys();
         match self.hotkey_error(action).map(str::to_string) {
             Some(e) => self.toast(ToastKind::Warn, format!("{hk}: {e}")),
-            None => self.toast(ToastKind::Ok, format!("{} is now {hk}", action.label())),
+            None => self.toast(ToastKind::Ok, tr!("{} is now {hk}", action.label(), hk = hk)),
         }
     }
 
@@ -974,7 +984,7 @@ impl SentinelApp {
         let w = self.last_foreign_window.as_ref()?;
         if w.elevated == Some(true) {
             Some(if w.process.is_empty() {
-                "a program running as administrator".into()
+                tr!("a program running as administrator").into()
             } else {
                 w.process.clone()
             })
@@ -1178,7 +1188,7 @@ impl SentinelApp {
                     if manual {
                         self.toast(
                             ToastKind::Ok,
-                            format!("You have the latest version ({}).", sentinel_core::APP_VERSION),
+                            tr!("You have the latest version ({}).", sentinel_core::APP_VERSION),
                         );
                     }
                 }
@@ -1195,7 +1205,7 @@ impl SentinelApp {
                     } else if prepared.kind == InstallKind::Installed {
                         self.toast(
                             ToastKind::Info,
-                            format!(
+                            tr!(
                                 "SentinelTask {} is downloaded — it installs when you close SentinelTask.",
                                 prepared.version
                             ),
@@ -1205,7 +1215,7 @@ impl SentinelApp {
                 }
                 UpdateEvent::Failed { msg, manual } => {
                     if manual {
-                        self.toast(ToastKind::Error, format!("Update failed: {msg}"));
+                        self.toast(ToastKind::Error, tr!("Update failed: {msg}", msg = msg));
                     }
                 }
             }
@@ -1238,11 +1248,12 @@ impl SentinelApp {
             }
             Err(e) => {
                 self.modal = Some(Modal::Message {
-                    title: "Couldn't update".into(),
-                    text: format!(
+                    title: tr!("Couldn't update").into(),
+                    text: tr!(
                         "{e}.\n\nNothing was changed. You can download SentinelTask {} from the \
                          releases page instead (About → Release page).",
-                        p.version
+                        p.version,
+                        e = e
                     ),
                 });
             }
@@ -1260,7 +1271,7 @@ impl SentinelApp {
         match self.updater.phase() {
             Phase::Ready(p) => self.apply_update(ctx, p),
             Phase::Available(r) => {
-                self.toast(ToastKind::Info, format!("Downloading SentinelTask {}…", r.version));
+                self.toast(ToastKind::Info, tr!("Downloading SentinelTask {}…", r.version));
                 self.updater.download(r, true);
             }
             _ => self.updater.check(true, self.settings.updates.install_automatically),
@@ -1408,9 +1419,9 @@ impl SentinelApp {
         });
         ui.add_space(18.0);
         if self.player_mode {
-            ui.label(RichText::new("Standalone player").color(p.text_dim));
+            ui.label(RichText::new(tr!("Standalone player")).color(p.text_dim));
         } else {
-            for (page, icon, label) in Page::NAV {
+            for (page, icon, label) in Page::nav() {
                 let selected = self.page == page;
                 let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
                 let hovered = resp.hovered();
@@ -1455,20 +1466,22 @@ impl SentinelApp {
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
             let (txt, fg, bg) = if self.elevated {
-                ("Administrator", p.play, p.ok_bg)
+                (tr!("Administrator"), p.play, p.ok_bg)
             } else {
-                ("Standard user", p.text_dim, p.raised)
+                (tr!("Standard user"), p.text_dim, p.raised)
             };
             let r = widgets::pill(ui, txt, fg, bg);
             r.on_hover_text(if self.elevated {
-                "SentinelTask is running as administrator and can control every window."
+                tr!("SentinelTask is running as administrator and can control every window.")
             } else {
-                "Windows doesn't let normal programs control windows that run as administrator. \
+                tr!(
+                    "Windows doesn't let normal programs control windows that run as administrator. \
                  If a target app is elevated, restart SentinelTask as administrator."
+                )
             });
             ui.add_space(6.0);
-            if widgets::tool_button(ui, &p, Icon::Compact, "Compact mode", true)
-                .on_hover_text("A tiny always-on-top toolbar, like TinyTask")
+            if widgets::tool_button(ui, &p, Icon::Compact, tr!("Compact mode"), true)
+                .on_hover_text(tr!("A tiny always-on-top toolbar, like TinyTask"))
                 .clicked()
             {
                 self.settings.ui.compact = true;
@@ -1481,14 +1494,14 @@ impl SentinelApp {
         let p = self.palette;
         ui.horizontal_centered(|ui| {
             let (dot, text) = match &self.mode {
-                Mode::Idle => (p.text_faint, "Ready".to_string()),
+                Mode::Idle => (p.text_faint, tr!("Ready").to_string()),
                 Mode::RecordCountdown { start_at, .. } => {
                     let s = start_at.saturating_duration_since(Instant::now()).as_secs() + 1;
-                    (p.record, format!("Recording starts in {s}…"))
+                    (p.record, tr!("Recording starts in {s}…", s = s))
                 }
                 Mode::Recording { session, .. } => (
                     p.record,
-                    format!(
+                    tr!(
                         "Recording · {} · {} events",
                         format_clock_us(platform::now_us().saturating_sub(session.start_us())),
                         session.len()
@@ -1497,18 +1510,18 @@ impl SentinelApp {
                 Mode::Playing { handle } => {
                     let s = handle.status();
                     match s.state {
-                        RunState::Paused(PauseReason::User) => (p.pause, "Paused".into()),
-                        RunState::Paused(PauseReason::WaitingForWindow(w)) => (p.pause, format!("Waiting for {w}")),
+                        RunState::Paused(PauseReason::User) => (p.pause, tr!("Paused").into()),
+                        RunState::Paused(PauseReason::WaitingForWindow(w)) => (p.pause, tr!("Waiting for {w}", w = w)),
                         RunState::Countdown { remaining_ms } => {
-                            (p.play, format!("Starting in {}…", remaining_ms / 1000 + 1))
+                            (p.play, tr!("Starting in {}…", remaining_ms / 1000 + 1))
                         }
                         _ => (
                             p.play,
-                            format!("Playing · pass {} · {}", s.pass, format_clock_us(s.elapsed_us)),
+                            tr!("Playing · pass {} · {}", s.pass, format_clock_us(s.elapsed_us)),
                         ),
                     }
                 }
-                Mode::Clicking { handle } => (p.play, format!("Auto-clicking · {} clicks", handle.clicks())),
+                Mode::Clicking { handle } => (p.play, tr!("Auto-clicking · {} clicks", handle.clicks())),
             };
             let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
             ui.painter().circle_filled(r.center(), 4.5, dot);
@@ -1517,15 +1530,16 @@ impl SentinelApp {
                 let record = if self.player_mode {
                     String::new()
                 } else {
-                    format!("{} record   ·   ", self.hotkey_text(HotkeyAction::Record))
+                    tr!("{} record   ·   ", self.hotkey_text(HotkeyAction::Record))
                 };
-                let full = format!(
+                let full = tr!(
                     "{record}{} play/stop   ·   {} pause   ·   {} emergency stop",
                     self.hotkey_text(HotkeyAction::Play),
                     self.hotkey_text(HotkeyAction::Pause),
                     self.hotkey_text(HotkeyAction::EmergencyStop),
+                    record = record
                 );
-                let short = format!("{} emergency stop", self.hotkey_text(HotkeyAction::EmergencyStop));
+                let short = tr!("{} emergency stop", self.hotkey_text(HotkeyAction::EmergencyStop));
                 // Pick the longest hint that fits; never overlap the state text.
                 let font = egui::FontId::proportional(11.5);
                 let room = ui.available_width() - 12.0;
@@ -1560,19 +1574,19 @@ impl SentinelApp {
                     let recording = matches!(self.mode, Mode::Recording { .. } | Mode::RecordCountdown { .. });
                     let playing = matches!(self.mode, Mode::Playing { .. });
                     if widgets::tool_button(ui, &p, Icon::Folder, "", idle)
-                        .on_hover_text("Open")
+                        .on_hover_text(tr!("Open"))
                         .clicked()
                     {
                         self.open_dialog();
                     }
                     if widgets::tool_button(ui, &p, Icon::Save, "", idle && self.doc.is_some())
-                        .on_hover_text("Save")
+                        .on_hover_text(tr!("Save"))
                         .clicked()
                     {
                         self.save();
                     }
                     ui.separator();
-                    let rec_label = if recording { "Stop" } else { "Rec" };
+                    let rec_label = if recording { tr!("Stop") } else { tr!("Rec") };
                     if widgets::tool_button_tinted(
                         ui,
                         &p,
@@ -1590,7 +1604,7 @@ impl SentinelApp {
                             self.start_recording(&ctx, false);
                         }
                     }
-                    let play_label = if playing { "Stop" } else { "Play" };
+                    let play_label = if playing { tr!("Stop") } else { tr!("Play") };
                     if widgets::tool_button_tinted(
                         ui,
                         &p,
@@ -1623,10 +1637,10 @@ impl SentinelApp {
                             doc.mac.playback.speed = speed;
                             doc.dirty = true;
                         }
-                        r.on_hover_text("Playback speed");
+                        r.on_hover_text(tr!("Playback speed"));
                         let mut forever = matches!(doc.mac.playback.repeat, sentinel_core::Repeat::Forever);
                         if ui
-                            .add_enabled(idle, egui::Checkbox::new(&mut forever, "Loop"))
+                            .add_enabled(idle, egui::Checkbox::new(&mut forever, tr!("Loop")))
                             .changed()
                         {
                             doc.mac.playback.repeat = if forever {
@@ -1639,7 +1653,7 @@ impl SentinelApp {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if widgets::tool_button(ui, &p, Icon::Expand, "", true)
-                            .on_hover_text("Full window")
+                            .on_hover_text(tr!("Full window"))
                             .clicked()
                         {
                             self.settings.ui.compact = false;
@@ -1655,11 +1669,11 @@ impl SentinelApp {
                         format_duration_us(d.mac.duration_us()),
                         d.mac.playback.repeat.describe()
                     ),
-                    (Mode::Idle, None) => format!("Press {} to record", self.hotkey_text(HotkeyAction::Record)),
+                    (Mode::Idle, None) => tr!("Press {} to record", self.hotkey_text(HotkeyAction::Record)),
                     _ => self.mode_summary(),
                 };
                 let line = match (&self.mode, &self.update_offer) {
-                    (Mode::Idle, Some(r)) => format!(
+                    (Mode::Idle, Some(r)) => tr!(
                         "SentinelTask {} is available · open the full window to update",
                         r.version
                     ),
@@ -1671,14 +1685,14 @@ impl SentinelApp {
 
     pub fn mode_summary(&self) -> String {
         match &self.mode {
-            Mode::Idle => "Ready".into(),
+            Mode::Idle => tr!("Ready").into(),
             Mode::RecordCountdown { start_at, .. } => {
-                format!(
+                tr!(
                     "Recording in {}…",
                     start_at.saturating_duration_since(Instant::now()).as_secs() + 1
                 )
             }
-            Mode::Recording { session, .. } => format!(
+            Mode::Recording { session, .. } => tr!(
                 "REC {} · {} clicks · {} keys",
                 format_clock_us(platform::now_us().saturating_sub(session.start_us())),
                 session.clicks,
@@ -1688,14 +1702,19 @@ impl SentinelApp {
                 let s = handle.status();
                 let total = s.total_passes.map(|t| format!("/{t}")).unwrap_or_default();
                 match s.state {
-                    RunState::Paused(PauseReason::User) => format!("Paused · pass {}{total}", s.pass),
-                    RunState::Paused(PauseReason::WaitingForWindow(w)) => format!("Waiting for {w} to be in front"),
-                    RunState::Countdown { remaining_ms } => format!("Starting in {}…", remaining_ms / 1000 + 1),
-                    RunState::WaitingForModifiers => "Release Ctrl/Alt/Shift to start…".into(),
-                    _ => format!("Playing · pass {}{total} · {}", s.pass, format_clock_us(s.elapsed_us)),
+                    RunState::Paused(PauseReason::User) => tr!("Paused · pass {}{total}", s.pass, total = total),
+                    RunState::Paused(PauseReason::WaitingForWindow(w)) => tr!("Waiting for {w} to be in front", w = w),
+                    RunState::Countdown { remaining_ms } => tr!("Starting in {}…", remaining_ms / 1000 + 1),
+                    RunState::WaitingForModifiers => tr!("Release Ctrl/Alt/Shift to start…").into(),
+                    _ => tr!(
+                        "Playing · pass {}{total} · {}",
+                        s.pass,
+                        format_clock_us(s.elapsed_us),
+                        total = total
+                    ),
                 }
             }
-            Mode::Clicking { handle } => format!(
+            Mode::Clicking { handle } => tr!(
                 "Auto-clicking · {} clicks · {}",
                 handle.clicks(),
                 format_clock_us(handle.elapsed_us())
@@ -1713,7 +1732,7 @@ impl SentinelApp {
         }
         let p = self.palette;
         let summary = self.mode_summary();
-        let stop_hint = format!("{} to stop", self.hotkey_text(HotkeyAction::EmergencyStop));
+        let stop_hint = tr!("{} to stop", self.hotkey_text(HotkeyAction::EmergencyStop));
         let accent = match &self.mode {
             Mode::Recording { .. } | Mode::RecordCountdown { .. } => p.record,
             Mode::Playing { handle } if matches!(handle.status().state, RunState::Paused(_)) => p.pause,
@@ -1746,7 +1765,7 @@ impl SentinelApp {
             palette: p,
         };
         let builder = egui::ViewportBuilder::default()
-            .with_title(platform::OVERLAY_TITLE)
+            .with_title(tr!("SentinelTask status"))
             .with_inner_size(size)
             .with_position(pos)
             .with_decorations(false)
@@ -1834,7 +1853,7 @@ impl SentinelApp {
                     ui.label(RichText::new(text.as_str()).color(p.text_dim));
                     ui.add_space(12.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::primary_button(ui, &p, "OK").clicked() {
+                        if widgets::primary_button(ui, &p, tr!("OK")).clicked() {
                             keep = false;
                         }
                     });
@@ -1843,16 +1862,16 @@ impl SentinelApp {
                     let portable = self.updater.kind == crate::update::InstallKind::Portable;
                     ui.label(
                         RichText::new(if portable {
-                            "New portable version available"
+                            tr!("New portable version available")
                         } else {
-                            "Update available"
+                            tr!("Update available")
                         })
                         .size(17.0)
                         .strong(),
                     );
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new(format!(
+                        RichText::new(tr!(
                             "SentinelTask {} is out — you have {}.",
                             r.version,
                             crate::update::current_version()
@@ -1862,23 +1881,27 @@ impl SentinelApp {
                     ui.add_space(2.0);
                     ui.label(
                         RichText::new(if portable {
-                            "Replace this copy's SentinelTask.exe with the new one? Your settings and \
+                            tr!(
+                                "Replace this copy's SentinelTask.exe with the new one? Your settings and \
                              macros in this folder are kept. SentinelTask restarts when it's done."
+                            )
                         } else {
-                            "Install it now? SentinelTask closes, updates and opens again. Your settings \
+                            tr!(
+                                "Install it now? SentinelTask closes, updates and opens again. Your settings \
                              and macros are kept."
+                            )
                         })
                         .color(p.text_dim),
                     );
                     ui.add_space(6.0);
                     let notes = r.notes.trim();
                     ui.horizontal(|ui| {
-                        if ui.link("Release page").clicked() {
+                        if ui.link(tr!("Release page")).clicked() {
                             platform::open_url(&r.page_url);
                         }
                     });
                     if !notes.is_empty() {
-                        egui::CollapsingHeader::new("What's new").show(ui, |ui| {
+                        egui::CollapsingHeader::new(tr!("What's new")).show(ui, |ui| {
                             egui::ScrollArea::vertical().max_height(170.0).show(ui, |ui| {
                                 let text: String = notes.chars().take(4000).collect();
                                 ui.label(RichText::new(text).size(12.5).color(p.text_dim));
@@ -1889,22 +1912,22 @@ impl SentinelApp {
                     ui.horizontal(|ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let go = if portable {
-                                "Replace and restart"
+                                tr!("Replace and restart")
                             } else {
-                                "Update and restart"
+                                tr!("Update and restart")
                             };
                             if widgets::primary_button(ui, &p, go).clicked() {
                                 let r = r.clone();
                                 action = Some(Box::new(move |app, _| {
-                                    app.toast(ToastKind::Info, format!("Downloading SentinelTask {}…", r.version));
+                                    app.toast(ToastKind::Info, tr!("Downloading SentinelTask {}…", r.version));
                                     app.updater.download(r, true);
                                 }));
                                 keep = false;
                             }
-                            if ui.button("Not now").clicked() {
+                            if ui.button(tr!("Not now")).clicked() {
                                 keep = false;
                             }
-                            if ui.button("Skip this version").clicked() {
+                            if ui.button(tr!("Skip this version")).clicked() {
                                 let v = r.version.to_string();
                                 action = Some(Box::new(move |app, _| {
                                     app.settings.updates.skipped_version = v;
@@ -1916,53 +1939,55 @@ impl SentinelApp {
                     });
                 }
                 Modal::ConfirmDelete(path, name) => {
-                    ui.label(RichText::new("Delete macro?").size(17.0).strong());
+                    ui.label(RichText::new(tr!("Delete macro?")).size(17.0).strong());
                     ui.add_space(6.0);
-                    ui.label(RichText::new(format!("“{name}” will be permanently deleted.")).color(p.text_dim));
+                    ui.label(
+                        RichText::new(tr!("“{name}” will be permanently deleted.", name = name)).color(p.text_dim),
+                    );
                     ui.add_space(12.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::danger_button(ui, &p, "Delete").clicked() {
+                        if widgets::danger_button(ui, &p, tr!("Delete")).clicked() {
                             let path = path.clone();
                             action = Some(Box::new(move |app, _| app.delete_file(&path)));
                             keep = false;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr!("Cancel")).clicked() {
                             keep = false;
                         }
                     });
                 }
                 Modal::Rename { path, name } => {
-                    ui.label(RichText::new("Rename macro").size(17.0).strong());
+                    ui.label(RichText::new(tr!("Rename macro")).size(17.0).strong());
                     ui.add_space(6.0);
                     let r = ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
                     r.request_focus();
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     ui.add_space(12.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::primary_button(ui, &p, "Rename").clicked() || enter {
+                        if widgets::primary_button(ui, &p, tr!("Rename")).clicked() || enter {
                             let (path, name) = (path.clone(), name.clone());
                             action = Some(Box::new(move |app, _| app.rename_file(&path, &name)));
                             keep = false;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr!("Cancel")).clicked() {
                             keep = false;
                         }
                     });
                 }
                 Modal::UnsavedOnClose | Modal::UnsavedBeforeOpen(_) => {
-                    ui.label(RichText::new("Save changes?").size(17.0).strong());
+                    ui.label(RichText::new(tr!("Save changes?")).size(17.0).strong());
                     ui.add_space(6.0);
-                    ui.label(RichText::new("The current macro has unsaved changes.").color(p.text_dim));
+                    ui.label(RichText::new(tr!("The current macro has unsaved changes.")).color(p.text_dim));
                     ui.add_space(12.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mut choice = None;
-                        if widgets::primary_button(ui, &p, "Save").clicked() {
+                        if widgets::primary_button(ui, &p, tr!("Save")).clicked() {
                             choice = Some(true);
                         }
-                        if ui.button("Don't save").clicked() {
+                        if ui.button(tr!("Don't save")).clicked() {
                             choice = Some(false);
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr!("Cancel")).clicked() {
                             keep = false;
                         }
                         if let Some(save) = choice {
@@ -2022,9 +2047,9 @@ impl SentinelApp {
                     }
                 }
                 self.library.refresh();
-                self.toast(ToastKind::Info, "Deleted.");
+                self.toast(ToastKind::Info, tr!("Deleted."));
             }
-            Err(e) => self.toast(ToastKind::Error, format!("Couldn't delete: {e}")),
+            Err(e) => self.toast(ToastKind::Error, tr!("Couldn't delete: {e}", e = e)),
         }
     }
 

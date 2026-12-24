@@ -18,6 +18,7 @@
 //! Windows program, before anything is replaced. Exported standalone players
 //! never update themselves.
 
+use sentinel_core::tr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -31,8 +32,8 @@ use sha2::{Digest, Sha256};
 use crate::platform;
 use crate::{log_info, log_warn};
 
-pub const LATEST_RELEASE_API: &str = "https://api.github.com/repos/DestroyersTaken/SentinelTask/releases/latest";
-pub const RELEASES_PAGE: &str = "https://github.com/DestroyersTaken/SentinelTask/releases/latest";
+pub const LATEST_RELEASE_API: &str = "https://api.github.com/repos/GardeniaBlow/SentinelTask/releases/latest";
+pub const RELEASES_PAGE: &str = "https://github.com/GardeniaBlow/SentinelTask/releases/latest";
 
 const MAX_JSON: u64 = 4 * 1024 * 1024;
 const MAX_DOWNLOAD: u64 = 200 * 1024 * 1024;
@@ -115,7 +116,7 @@ impl HttpUrl {
         } else if let Some(r) = url.strip_prefix("http://") {
             (false, r)
         } else {
-            return Err(format!("unsupported address: {url}"));
+            return Err(tr!("unsupported address: {url}", url = url));
         };
         let (authority, path) = match rest.find('/') {
             Some(i) => (&rest[..i], &rest[i..]),
@@ -123,11 +124,11 @@ impl HttpUrl {
         };
         let path = path.split('#').next().unwrap_or("/");
         let (host, port) = match authority.rsplit_once(':') {
-            Some((h, p)) if !h.is_empty() => (h, p.parse::<u16>().map_err(|_| format!("bad port in {url}"))?),
+            Some((h, p)) if !h.is_empty() => (h, p.parse::<u16>().map_err(|_| tr!("bad port in {url}", url = url))?),
             _ => (authority, if secure { 443 } else { 80 }),
         };
         if host.is_empty() || host.contains('@') {
-            return Err(format!("bad address: {url}"));
+            return Err(tr!("bad address: {url}", url = url));
         }
         Ok(Self {
             secure,
@@ -186,13 +187,13 @@ struct GhAsset {
 }
 
 pub fn parse_release(json: &str) -> Result<Release, String> {
-    let r: GhRelease = serde_json::from_str(json).map_err(|e| format!("unexpected answer from GitHub ({e})"))?;
+    let r: GhRelease = serde_json::from_str(json).map_err(|e| tr!("unexpected answer from GitHub ({e})", e = e))?;
     if r.draft || r.prerelease {
-        return Err("the latest release is not a stable release".into());
+        return Err(tr!("the latest release is not a stable release").into());
     }
     let version = Version::parse(&r.tag_name)
         .or_else(|| r.name.as_deref().and_then(Version::parse))
-        .ok_or_else(|| format!("can't read the version of release “{}”", r.tag_name))?;
+        .ok_or_else(|| tr!("can't read the version of release “{}”", r.tag_name))?;
     let assets = r
         .assets
         .into_iter()
@@ -267,16 +268,16 @@ fn fetch(
     let testing = test_feed().is_some();
     if let Some(path) = url.strip_prefix("file://") {
         if !testing {
-            return Err("refusing a local file outside of tests".into());
+            return Err(tr!("refusing a local file outside of tests").into());
         }
         let data = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
         if !progress(data.len() as u64, Some(data.len() as u64)) {
-            return Err("cancelled".into());
+            return Err(tr!("cancelled").into());
         }
         return Ok(data);
     }
     if url.starts_with("http://") && !testing {
-        return Err("refusing an insecure (http) download".into());
+        return Err(tr!("refusing an insecure (http) download").into());
     }
     platform::http_get(url, accept, max, progress)
 }
@@ -298,7 +299,7 @@ fn hash_from_sums(sums: &str, name: &str) -> Option<String> {
 
 pub fn verify(asset: &Asset, data: &[u8], sums: Option<&str>) -> Result<(), String> {
     if asset.size > 0 && data.len() as u64 != asset.size {
-        return Err(format!(
+        return Err(tr!(
             "the download is incomplete ({} of {} bytes)",
             data.len(),
             asset.size
@@ -310,7 +311,7 @@ pub fn verify(asset: &Asset, data: &[u8], sums: Option<&str>) -> Result<(), Stri
         .or_else(|| sums.and_then(|s| hash_from_sums(s, &asset.name)));
     match expected {
         Some(want) if want != sha256_hex(data) => {
-            Err("the download is damaged (its SHA-256 checksum doesn't match); nothing was changed".into())
+            Err(tr!("the download is damaged (its SHA-256 checksum doesn't match); nothing was changed").into())
         }
         Some(_) => Ok(()),
         None => {
@@ -322,7 +323,10 @@ pub fn verify(asset: &Asset, data: &[u8], sums: Option<&str>) -> Result<(), Stri
 
 fn check_program(data: &[u8], what: &str) -> Result<(), String> {
     if data.len() < MIN_PROGRAM || &data[..2] != b"MZ" {
-        return Err(format!("{what} in the download is not a valid Windows program"));
+        return Err(tr!(
+            "{what} in the download is not a valid Windows program",
+            what = what
+        ));
     }
     Ok(())
 }
@@ -340,7 +344,7 @@ fn le32(d: &[u8], at: usize) -> Option<u32> {
 /// CRC-32. Returns the entry's full name and its bytes.
 pub fn zip_extract(data: &[u8], want: &dyn Fn(&str) -> bool) -> Result<(String, Vec<u8>), String> {
     use std::io::Read;
-    let bad = || "the downloaded zip is damaged".to_string();
+    let bad = || tr!("the downloaded zip is damaged").to_string();
     // End of central directory: the last 22 bytes, plus up to 64 KB comment.
     let lo = data.len().saturating_sub(22 + 65_535);
     let eocd = (lo..=data.len().saturating_sub(22))
@@ -370,7 +374,7 @@ pub fn zip_extract(data: &[u8], want: &dyn Fn(&str) -> bool) -> Result<(String, 
             continue;
         }
         if flags & 1 != 0 {
-            return Err("the downloaded zip is encrypted".into());
+            return Err(tr!("the downloaded zip is encrypted").into());
         }
         if usize_ as u64 > MAX_DOWNLOAD || csize as u64 > MAX_DOWNLOAD {
             return Err(bad());
@@ -392,14 +396,14 @@ pub fn zip_extract(data: &[u8], want: &dyn Fn(&str) -> bool) -> Result<(String, 
                     .map_err(|_| bad())?;
                 out
             }
-            m => return Err(format!("the downloaded zip uses an unsupported compression ({m})")),
+            m => return Err(tr!("the downloaded zip uses an unsupported compression ({m})", m = m)),
         };
         if out.len() != usize_ || crc32fast::hash(&out) != crc {
             return Err(bad());
         }
         return Ok((name, out));
     }
-    Err("the download doesn't contain SentinelTask".into())
+    Err(tr!("the download doesn't contain SentinelTask").into())
 }
 
 /// `dir/SentinelTask.exe` + ".new" → `dir/SentinelTask.exe.new`.
@@ -431,12 +435,12 @@ pub fn download_and_prepare(
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<Prepared, String> {
     let asset = pick_asset(release, kind).ok_or_else(|| {
-        format!(
+        tr!(
             "release {} has no {} download",
             release.version,
             match kind {
-                InstallKind::Installed => "installer",
-                InstallKind::Portable => "portable",
+                InstallKind::Installed => tr!("installer"),
+                InstallKind::Portable => tr!("portable"),
             }
         )
     })?;
@@ -460,7 +464,7 @@ pub fn download_and_prepare(
             } else {
                 data
             };
-            check_program(&setup, "The installer")?;
+            check_program(&setup, tr!("The installer"))?;
             let dir = update_temp_dir();
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
             let file = dir.join(format!("SentinelTask-{}-setup.exe", release.version));
@@ -497,10 +501,10 @@ pub fn swap_exe(exe: &Path, new: &Path) -> Result<(), String> {
     if old.exists() && std::fs::remove_file(&old).is_err() {
         old = sibling(exe, &format!(".old{}", std::process::id()));
     }
-    std::fs::rename(exe, &old).map_err(|e| format!("couldn't move the old SentinelTask.exe aside: {e}"))?;
+    std::fs::rename(exe, &old).map_err(|e| tr!("couldn't move the old SentinelTask.exe aside: {e}", e = e))?;
     if let Err(e) = std::fs::rename(new, exe) {
         let _ = std::fs::rename(&old, exe);
-        return Err(format!("couldn't put the new SentinelTask.exe in place: {e}"));
+        return Err(tr!("couldn't put the new SentinelTask.exe in place: {e}", e = e));
     }
     Ok(())
 }
@@ -514,7 +518,7 @@ fn spawn(program: &Path, args: &[&str]) -> Result<(), String> {
         .env(AFTER_UPDATE_ENV, std::process::id().to_string())
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("couldn't start {}: {e}", program.display()))
+        .map_err(|e| tr!("couldn't start {}: {e}", program.display(), e = e))
 }
 
 /// Apply now. On `Ok` the caller must exit promptly: the installer waits
@@ -720,7 +724,7 @@ impl Updater {
                 waker();
             });
         if spawned.is_err() {
-            *self.phase.lock() = Phase::Failed("couldn't start the updater".into());
+            *self.phase.lock() = Phase::Failed(tr!("couldn't start the updater").into());
             self.working.store(false, Ordering::SeqCst);
         }
     }
@@ -766,22 +770,27 @@ impl Worker {
 
 pub fn describe(phase: &Phase) -> String {
     match phase {
-        Phase::Idle => "Not checked yet".into(),
-        Phase::Checking => "Checking for updates…".into(),
-        Phase::UpToDate => format!("You have the latest version ({})", sentinel_core::APP_VERSION),
-        Phase::Available(r) => format!("Version {} is available", r.version),
+        Phase::Idle => tr!("Not checked yet").into(),
+        Phase::Checking => tr!("Checking for updates…").into(),
+        Phase::UpToDate => tr!("You have the latest version ({})", sentinel_core::APP_VERSION),
+        Phase::Available(r) => tr!("Version {} is available", r.version),
         Phase::Downloading { version, done, total } => match total {
-            Some(t) if *t > 0 => format!(
+            Some(t) if *t > 0 => tr!(
                 "Downloading {version}… {:.0} %",
-                (*done as f64 / *t as f64 * 100.0).min(100.0)
+                (*done as f64 / *t as f64 * 100.0).min(100.0),
+                version = version
             ),
-            _ => format!("Downloading {version}… {:.1} MB", *done as f64 / 1_048_576.0),
+            _ => tr!(
+                "Downloading {version}… {:.1} MB",
+                *done as f64 / 1_048_576.0,
+                version = version
+            ),
         },
         Phase::Ready(p) => match p.kind {
-            InstallKind::Installed => format!("Version {} is ready — it installs when SentinelTask closes", p.version),
-            InstallKind::Portable => format!("Version {} is downloaded", p.version),
+            InstallKind::Installed => tr!("Version {} is ready — it installs when SentinelTask closes", p.version),
+            InstallKind::Portable => tr!("Version {} is downloaded", p.version),
         },
-        Phase::Failed(m) => format!("Couldn't check for updates: {m}"),
+        Phase::Failed(m) => tr!("Couldn't check for updates: {m}", m = m),
     }
 }
 

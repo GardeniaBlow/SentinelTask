@@ -5,12 +5,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sentinel_core::tr;
 use sentinel_core::{MouseMode, Repeat};
 
 use crate::engine::player::{self, FinishReason, PlayRequest, RunState};
 use crate::platform::{self, HotkeyAction, PlatformEvent, Service};
 
-pub const HELP: &str = "\
+pub fn help() -> &'static str {
+    tr!("\
 SentinelTask — modern mouse & keyboard macro recorder
 
 USAGE
@@ -41,7 +43,8 @@ PLAY OPTIONS
 
 The emergency-stop hotkey (default: Pause) and Ctrl+C stop playback.
 Every held key and button is released when playback ends.
-";
+")
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayArgs {
@@ -102,13 +105,15 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         "info" => args
             .get(1)
             .map(|f| Command::Info(PathBuf::from(f)))
-            .ok_or_else(|| "info: missing <file>".into()),
+            .ok_or_else(|| tr!("info: missing <file>").into()),
         "record" => {
-            let out = args.get(1).ok_or("record: missing <out.stmacro>")?;
+            let out = args.get(1).ok_or(tr!("record: missing <out.stmacro>"))?;
             let seconds = match (args.get(2).map(String::as_str), args.get(3)) {
                 (None, _) => None,
-                (Some("--seconds"), Some(n)) => Some(n.parse::<u64>().map_err(|_| "--seconds needs a whole number")?),
-                (Some(o), _) => return Err(format!("record: unexpected {o}")),
+                (Some("--seconds"), Some(n)) => {
+                    Some(n.parse::<u64>().map_err(|_| tr!("--seconds needs a whole number"))?)
+                }
+                (Some(o), _) => return Err(tr!("record: unexpected {o}", o = o)),
             };
             Ok(Command::Record {
                 out: PathBuf::from(out),
@@ -119,14 +124,14 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             None => Ok(Command::Update(UpdateMode::Apply)),
             Some("--check") => Ok(Command::Update(UpdateMode::Check)),
             Some("--download-only") => Ok(Command::Update(UpdateMode::DownloadOnly)),
-            Some(o) => Err(format!("update: unexpected {o}")),
+            Some(o) => Err(tr!("update: unexpected {o}", o = o)),
         },
         "convert" => match (args.get(1), args.get(2)) {
             (Some(a), Some(b)) => Ok(Command::Convert(PathBuf::from(a), PathBuf::from(b))),
-            _ => Err("convert: usage: convert <in.rec> <out.stmacro>".into()),
+            _ => Err(tr!("convert: usage: convert <in.rec> <out.stmacro>").into()),
         },
         "play" => {
-            let file = args.get(1).ok_or("play: missing <file>")?;
+            let file = args.get(1).ok_or(tr!("play: missing <file>"))?;
             let mut pa = PlayArgs {
                 file: PathBuf::from(file),
                 repeat: None,
@@ -137,35 +142,35 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             };
             let mut it = args[2..].iter();
             while let Some(a) = it.next() {
-                let mut val = |name: &str| it.next().cloned().ok_or(format!("{name} needs a value"));
+                let mut val = |name: &str| it.next().cloned().ok_or(tr!("{name} needs a value", name = name));
                 match a.as_str() {
                     "--loops" | "-n" => {
-                        let n: u32 = val(a)?.parse().map_err(|_| "--loops needs a whole number")?;
+                        let n: u32 = val(a)?.parse().map_err(|_| tr!("--loops needs a whole number"))?;
                         if n == 0 {
-                            return Err("--loops must be at least 1".into());
+                            return Err(tr!("--loops must be at least 1").into());
                         }
                         pa.repeat = Some(Repeat::Times { count: n });
                     }
                     "--forever" => pa.repeat = Some(Repeat::Forever),
                     "--for" => {
-                        let d = parse_duration(&val(a)?).ok_or("--for needs a time like 90s, 45m or 2h")?;
+                        let d = parse_duration(&val(a)?).ok_or(tr!("--for needs a time like 90s, 45m or 2h"))?;
                         pa.repeat = Some(Repeat::Duration { secs: d });
                     }
                     "--speed" => {
                         let s: f64 = val(a)?
                             .trim_end_matches(['x', '×'])
                             .parse()
-                            .map_err(|_| "--speed needs a number")?;
+                            .map_err(|_| tr!("--speed needs a number"))?;
                         if !(0.1..=100.0).contains(&s) {
-                            return Err("--speed must be between 0.1 and 100".into());
+                            return Err(tr!("--speed must be between 0.1 and 100").into());
                         }
                         pa.speed = Some(s);
                     }
-                    "--delay" => pa.delay_ms = Some(val(a)?.parse().map_err(|_| "--delay needs milliseconds")?),
+                    "--delay" => pa.delay_ms = Some(val(a)?.parse().map_err(|_| tr!("--delay needs milliseconds"))?),
                     "--relative" => pa.mouse_mode = Some(MouseMode::Relative),
                     "--absolute" => pa.mouse_mode = Some(MouseMode::Absolute),
-                    "--countdown" => pa.countdown = val(a)?.parse().map_err(|_| "--countdown needs seconds")?,
-                    other => return Err(format!("unknown option {other}")),
+                    "--countdown" => pa.countdown = val(a)?.parse().map_err(|_| tr!("--countdown needs seconds"))?,
+                    other => return Err(tr!("unknown option {other}", other = other)),
                 }
             }
             Ok(Command::Play(pa))
@@ -173,18 +178,21 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         f if !f.starts_with('-') => Ok(Command::Gui {
             file: Some(PathBuf::from(f)),
         }),
-        other => Err(format!("unknown option {other} (try --help)")),
+        other => Err(tr!("unknown option {other} (try --help)", other = other)),
     }
 }
 
 pub fn update(mode: UpdateMode, is_player: bool) -> i32 {
     use crate::update::{self, InstallKind};
     if is_player {
-        eprintln!("This is a standalone macro player; it doesn't update itself.");
+        eprintln!(
+            "{}",
+            tr!("This is a standalone macro player; it doesn't update itself.")
+        );
         return 1;
     }
     let Ok(exe) = std::env::current_exe() else {
-        eprintln!("error: can't find SentinelTask.exe");
+        eprintln!("{}", tr!("error: can't find SentinelTask.exe"));
         return 1;
     };
     let kind = InstallKind::detect(&exe, crate::paths::Paths::detect().portable);
@@ -192,15 +200,22 @@ pub fn update(mode: UpdateMode, is_player: bool) -> i32 {
     let release = match update::check_latest() {
         Ok(Some(r)) => r,
         Ok(None) => {
-            println!("SentinelTask {current} is up to date.");
+            println!("{}", tr!("SentinelTask {current} is up to date.", current = current));
             return 0;
         }
         Err(e) => {
-            eprintln!("error: couldn't check for updates: {e}");
+            eprintln!("{}", tr!("error: couldn't check for updates: {e}", e = e));
             return 1;
         }
     };
-    println!("SentinelTask {} is available (you have {current}).", release.version);
+    println!(
+        "{}",
+        tr!(
+            "SentinelTask {} is available (you have {current}).",
+            release.version,
+            current = current
+        )
+    );
     if mode == UpdateMode::Check {
         return 0;
     }
@@ -221,7 +236,7 @@ pub fn update(mode: UpdateMode, is_player: bool) -> i32 {
             return 1;
         }
     };
-    println!("Downloaded and checked: {}", prepared.file.display());
+    println!("{}", tr!("Downloaded and checked: {}", prepared.file.display()));
     if mode == UpdateMode::DownloadOnly {
         return 0;
     }
@@ -230,11 +245,14 @@ pub fn update(mode: UpdateMode, is_player: bool) -> i32 {
             match kind {
                 InstallKind::Installed => {
                     println!(
-                        "Installing {} in the background (close SentinelTask if it is open).",
-                        release.version
+                        "{}",
+                        tr!(
+                            "Installing {} in the background (close SentinelTask if it is open).",
+                            release.version
+                        )
                     )
                 }
-                InstallKind::Portable => println!("Updated {} to {}.", exe.display(), release.version),
+                InstallKind::Portable => println!("{}", tr!("Updated {} to {}.", exe.display(), release.version)),
             }
             0
         }
@@ -249,29 +267,45 @@ pub fn info(path: &std::path::Path) -> i32 {
     match crate::library::load_macro(path) {
         Ok(m) => {
             let s = m.stats();
-            println!("Name:        {}", m.meta.name);
+            println!("{}", tr!("Name:        {}", m.meta.name));
             if !m.meta.description.is_empty() {
-                println!("Description: {}", m.meta.description);
+                println!("{}", tr!("Description: {}", m.meta.description));
             }
             println!(
-                "Length:      {}",
-                sentinel_core::util::format_duration_us(s.duration_us)
+                "{}",
+                tr!(
+                    "Length:      {}",
+                    sentinel_core::util::format_duration_us(s.duration_us)
+                )
             );
             println!(
-                "Events:      {} ({} clicks, {} key presses, {} moves, {} raw motion)",
-                s.events, s.clicks, s.key_presses, s.moves, s.deltas
+                "{}",
+                tr!(
+                    "Events:      {} ({} clicks, {} key presses, {} moves, {} raw motion)",
+                    s.events,
+                    s.clicks,
+                    s.key_presses,
+                    s.moves,
+                    s.deltas
+                )
             );
             if let Some(sc) = m.meta.screen {
-                println!("Recorded on: {}x{} desktop, {} DPI", sc.desktop.w, sc.desktop.h, sc.dpi);
+                println!(
+                    "{}",
+                    tr!("Recorded on: {}x{} desktop, {} DPI", sc.desktop.w, sc.desktop.h, sc.dpi)
+                );
             }
             if let Some(t) = &m.meta.target {
-                println!("Target:      {}", t.process);
+                println!("{}", tr!("Target:      {}", t.process));
             }
             println!(
-                "Playback:    {} at {}x, mouse {:?}",
-                m.playback.repeat.describe(),
-                m.playback.speed,
-                m.playback.mouse_mode
+                "{}",
+                tr!(
+                    "Playback:    {} at {}x, mouse {:?}",
+                    m.playback.repeat.describe(),
+                    m.playback.speed,
+                    m.playback.mouse_mode
+                )
             );
             0
         }
@@ -286,7 +320,7 @@ pub fn convert(input: &std::path::Path, output: &std::path::Path) -> i32 {
     match crate::library::load_macro(input) {
         Ok(m) => match crate::library::save_macro(output, &m) {
             Ok(()) => {
-                println!("Wrote {} ({} events)", output.display(), m.events.len());
+                println!("{}", tr!("Wrote {} ({} events)", output.display(), m.events.len()));
                 0
             }
             Err(e) => {
@@ -314,7 +348,10 @@ pub fn record(out: &std::path::Path, seconds: Option<u64>) -> i32 {
     let start = platform::now_us();
     let mut session = RecordingSession::new(start, &settings.recording);
     service.set_capture(Some(RecordingSession::capture_config(&settings.recording)));
-    println!("Recording… press {} (or Ctrl+C) to stop.", settings.hotkeys.record);
+    println!(
+        "{}",
+        tr!("Recording… press {} (or Ctrl+C) to stop.", settings.hotkeys.record)
+    );
     let mut stop_key = None;
     loop {
         while let Ok(c) = captured.try_recv() {
@@ -356,7 +393,7 @@ pub fn record(out: &std::path::Path, seconds: Option<u64>) -> i32 {
     m.meta.app_version = sentinel_core::APP_VERSION.into();
     m.meta.screen = Some(screen);
     m.meta.target = target;
-    m.meta.source = "Recorded (command line)".into();
+    m.meta.source = tr!("Recorded (command line)").into();
     m.playback = settings.playback_defaults;
     m.events = ev;
     m.playback.mouse_mode = m.suggested_mouse_mode();
@@ -364,12 +401,15 @@ pub fn record(out: &std::path::Path, seconds: Option<u64>) -> i32 {
         Ok(()) => {
             let s = m.stats();
             println!(
-                "Saved {} — {} events ({} clicks, {} key presses), {}.",
-                out.display(),
-                s.events,
-                s.clicks,
-                s.key_presses,
-                sentinel_core::util::format_duration_us(s.duration_us)
+                "{}",
+                tr!(
+                    "Saved {} — {} events ({} clicks, {} key presses), {}.",
+                    out.display(),
+                    s.events,
+                    s.clicks,
+                    s.key_presses,
+                    sentinel_core::util::format_duration_us(s.duration_us)
+                )
             );
             0
         }
@@ -413,11 +453,14 @@ pub fn play(args: PlayArgs) -> i32 {
     platform::install_console_handler();
 
     println!(
-        "Playing “{}” — {} at {}x. Press {} or Ctrl+C to stop.",
-        m.meta.name,
-        m.playback.repeat.describe(),
-        m.playback.speed,
-        settings.hotkeys.emergency_stop
+        "{}",
+        tr!(
+            "Playing “{}” — {} at {}x. Press {} or Ctrl+C to stop.",
+            m.meta.name,
+            m.playback.repeat.describe(),
+            m.playback.speed,
+            settings.hotkeys.emergency_stop
+        )
     );
     let req = PlayRequest {
         events: Arc::new(m.events.clone()),
@@ -447,8 +490,8 @@ pub fn play(args: PlayArgs) -> i32 {
         if s.pass != last_pass && matches!(s.state, RunState::Playing) {
             last_pass = s.pass;
             match s.total_passes {
-                Some(t) => println!("  pass {}/{t}", s.pass),
-                None => println!("  pass {}", s.pass),
+                Some(t) => println!("{}", tr!("  pass {}/{t}", s.pass, t = t)),
+                None => println!("{}", tr!("  pass {}", s.pass)),
             }
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -458,11 +501,11 @@ pub fn play(args: PlayArgs) -> i32 {
     let summary = sentinel_core::util::format_duration_us(s.elapsed_us);
     match s.state {
         RunState::Finished(FinishReason::Completed) => {
-            println!("Done: {} pass(es) in {summary}.", s.pass);
+            println!("{}", tr!("Done: {} pass(es) in {summary}.", s.pass, summary = summary));
             0
         }
         _ => {
-            println!("Stopped after {summary}.");
+            println!("{}", tr!("Stopped after {summary}.", summary = summary));
             2
         }
     }

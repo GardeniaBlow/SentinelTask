@@ -5,6 +5,7 @@
 //! computed from the start of the current pass — never from the previous
 //! event — so sleeping inaccuracies cannot accumulate over long runs.
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::model::Event;
@@ -32,10 +33,10 @@ impl Default for Repeat {
 impl Repeat {
     pub fn describe(&self) -> String {
         match *self {
-            Repeat::Times { count: 1 } => "Once".into(),
+            Repeat::Times { count: 1 } => tr!("Once").into(),
             Repeat::Times { count } => format!("{count}×"),
-            Repeat::Forever => "Forever".into(),
-            Repeat::Duration { secs } => format!("For {}", crate::util::format_duration_secs(secs)),
+            Repeat::Forever => tr!("Forever").into(),
+            Repeat::Duration { secs } => tr!("For {}", crate::util::format_duration_secs(secs)),
         }
     }
 }

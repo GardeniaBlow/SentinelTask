@@ -1,5 +1,6 @@
 //! The macro library: a folder of `.stmacro` files.
 
+use sentinel_core::tr;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -117,7 +118,7 @@ pub fn file_stem(p: &Path) -> String {
 
 /// Load a `.stmacro` or TinyTask `.rec` file.
 pub fn load_macro(path: &Path) -> Result<Macro, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("Couldn't read the file: {e}"))?;
+    let bytes = std::fs::read(path).map_err(|e| tr!("Couldn't read the file: {e}", e = e))?;
     let is_rec = path
         .extension()
         .and_then(|x| x.to_str())
@@ -127,15 +128,15 @@ pub fn load_macro(path: &Path) -> Result<Macro, String> {
             return Ok(m);
         }
         if is_rec {
-            return Err("This doesn't look like a TinyTask .rec recording.".into());
+            return Err(tr!("This doesn't look like a TinyTask .rec recording.").into());
         }
     }
-    let s = String::from_utf8(bytes).map_err(|_| "This file isn't a SentinelTask macro.".to_string())?;
+    let s = String::from_utf8(bytes).map_err(|_| tr!("This file isn't a SentinelTask macro.").to_string())?;
     format::from_str(&s).map_err(|e| e.to_string())
 }
 
 pub fn save_macro(path: &Path, m: &Macro) -> Result<(), String> {
-    write_atomic(path, format::to_string(m).as_bytes()).map_err(|e| format!("Couldn't save: {e}"))
+    write_atomic(path, format::to_string(m).as_bytes()).map_err(|e| tr!("Couldn't save: {e}", e = e))
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 //! Virtual-key names, the extended-key table and hotkey definitions.
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -284,13 +285,13 @@ impl Hotkey {
     /// made the hotkey impossible to press).
     pub fn validate(&self) -> Result<(), String> {
         if self.vk == 0 {
-            return Err("No key chosen".into());
+            return Err(tr!("No key chosen").into());
         }
         if is_modifier_vk(self.vk) {
-            return Err("A hotkey needs a non-modifier key (e.g. F8 or Ctrl+Shift+R)".into());
+            return Err(tr!("A hotkey needs a non-modifier key (e.g. F8 or Ctrl+Shift+R)").into());
         }
         if matches!(self.vk, 0x01 | 0x02 | 0x04 | 0x05 | 0x06) {
-            return Err("Mouse buttons can't be used as hotkeys".into());
+            return Err(tr!("Mouse buttons can't be used as hotkeys").into());
         }
         Ok(())
     }

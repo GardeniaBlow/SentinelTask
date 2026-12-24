@@ -13,6 +13,7 @@
 
 #![allow(clippy::upper_case_acronyms)]
 
+use sentinel_core::tr;
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::mem::{size_of, zeroed};
@@ -25,6 +26,7 @@ use std::time::Duration;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 
 use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
 use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
@@ -55,6 +57,12 @@ use sentinel_core::model::{EventKind, Key, MouseButton};
 use sentinel_core::settings::Hotkeys;
 use sentinel_core::state::PressedState;
 use sentinel_core::{MouseMode, ScreenInfo};
+
+/// The Windows display language: used by the `System` language setting.
+pub fn system_language_is_chinese() -> bool {
+    // LANGID primary language id 0x04 = Chinese (Simplified, Traditional, Hong Kong…).
+    unsafe { (GetUserDefaultUILanguage() & 0x3FF) == 0x04 }
+}
 
 use super::{
     CaptureConfig, Captured, HotkeyAction, HotkeyRegistration, PlatformEvent, Waker, WindowInfo, INJECT_MAGIC,
@@ -148,11 +156,11 @@ impl Sleeper {
 
     pub fn kind(&self) -> &'static str {
         if !self.timer.is_null() {
-            "high-resolution waitable timer"
+            tr!("high-resolution waitable timer")
         } else if self.raised_period {
-            "1 ms multimedia timer"
+            tr!("1 ms multimedia timer")
         } else {
-            "default system timer"
+            tr!("default system timer")
         }
     }
 
@@ -367,7 +375,7 @@ pub fn restart_as_admin(args: &[String]) -> Result<(), String> {
     if (r as isize) > 32 {
         Ok(())
     } else {
-        Err("Windows did not start the elevated copy (the UAC prompt may have been cancelled).".into())
+        Err(tr!("Windows did not start the elevated copy (the UAC prompt may have been cancelled).").into())
     }
 }
 
@@ -389,13 +397,18 @@ impl Drop for HInternet {
 fn winhttp_error(what: &str) -> String {
     let code = unsafe { GetLastError() };
     let hint = match code {
-        12002 => " (timed out)",
-        12007 => " (server name not found — are you online?)",
-        12029 | 12030 => " (could not connect)",
-        12175 | 12045 | 12169 => " (secure connection failed)",
+        12002 => tr!(" (timed out)"),
+        12007 => tr!(" (server name not found — are you online?)"),
+        12029 | 12030 => tr!(" (could not connect)"),
+        12175 | 12045 | 12169 => tr!(" (secure connection failed)"),
         _ => "",
     };
-    format!("{what} failed: error {code}{hint}")
+    tr!(
+        "{what} failed: error {code}{hint}",
+        what = what,
+        code = code,
+        hint = hint
+    )
 }
 
 /// GET a URL with WinHTTP. Uses the Windows proxy settings and certificate
@@ -434,7 +447,7 @@ pub fn http_get(
             ));
         }
         if session.0.is_null() {
-            return Err(winhttp_error("Starting the download"));
+            return Err(winhttp_error(tr!("Starting the download")));
         }
         // resolve, connect, send, receive (ms)
         WinHttpSetTimeouts(session.0, 15_000, 15_000, 30_000, 30_000);
@@ -458,7 +471,7 @@ pub fn http_get(
         let host = wide(&u.host);
         let conn = HInternet(WinHttpConnect(session.0, host.as_ptr(), u.port, 0));
         if conn.0.is_null() {
-            return Err(winhttp_error("Connecting"));
+            return Err(winhttp_error(tr!("Connecting")));
         }
         let verb = wide("GET");
         let path = wide(&u.path);
@@ -472,14 +485,14 @@ pub fn http_get(
             if u.secure { WINHTTP_FLAG_SECURE } else { 0 },
         ));
         if req.0.is_null() {
-            return Err(winhttp_error("Opening the request"));
+            return Err(winhttp_error(tr!("Opening the request")));
         }
         let headers = wide(&format!("Accept: {accept}\r\n"));
         if WinHttpSendRequest(req.0, headers.as_ptr(), u32::MAX, null(), 0, 0, 0) == 0 {
-            return Err(winhttp_error("Sending the request"));
+            return Err(winhttp_error(tr!("Sending the request")));
         }
         if WinHttpReceiveResponse(req.0, null_mut()) == 0 {
-            return Err(winhttp_error("Receiving the response"));
+            return Err(winhttp_error(tr!("Receiving the response")));
         }
         let mut status: u32 = 0;
         let mut len = 4u32;
@@ -493,9 +506,9 @@ pub fn http_get(
         );
         if status != 200 {
             return Err(match status {
-                403 | 429 => format!("the server is busy (HTTP {status}); try again later"),
-                404 => "not found (HTTP 404)".to_string(),
-                _ => format!("the server answered HTTP {status}"),
+                403 | 429 => tr!("the server is busy (HTTP {status}); try again later", status = status),
+                404 => tr!("not found (HTTP 404)").to_string(),
+                _ => tr!("the server answered HTTP {status}", status = status),
             });
         }
         let mut total: u64 = 0;
@@ -514,29 +527,29 @@ pub fn http_get(
             None
         };
         if total.is_some_and(|t| t > max_bytes) {
-            return Err("the download is unexpectedly large".into());
+            return Err(tr!("the download is unexpectedly large").into());
         }
         let mut body: Vec<u8> = Vec::with_capacity(total.unwrap_or(64 * 1024).min(max_bytes) as usize);
         let mut chunk = vec![0u8; 64 * 1024];
         loop {
             let mut read = 0u32;
             if WinHttpReadData(req.0, chunk.as_mut_ptr() as *mut c_void, chunk.len() as u32, &mut read) == 0 {
-                return Err(winhttp_error("Downloading"));
+                return Err(winhttp_error(tr!("Downloading")));
             }
             if read == 0 {
                 break;
             }
             body.extend_from_slice(&chunk[..read as usize]);
             if body.len() as u64 > max_bytes {
-                return Err("the download is unexpectedly large".into());
+                return Err(tr!("the download is unexpectedly large").into());
             }
             if !progress(body.len() as u64, total) {
-                return Err("cancelled".into());
+                return Err(tr!("cancelled").into());
             }
         }
         if let Some(t) = total {
             if body.len() as u64 != t {
-                return Err(format!("the download was cut off ({} of {t} bytes)", body.len()));
+                return Err(tr!("the download was cut off ({} of {t} bytes)", body.len(), t = t));
             }
         }
         Ok(body)
@@ -1220,7 +1233,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                 && !sentinel_core::keys::is_modifier_vk(vk_code)
             {
                 WATCH_KEYS.store(false, Ordering::Relaxed);
-                emit(PlatformEvent::UserActivity("a key was pressed"));
+                emit(PlatformEvent::UserActivity(tr!("a key was pressed")));
             }
             if CAPTURING.load(Ordering::Relaxed) && CAP_KEYS.load(Ordering::Relaxed) && !foreground_is_own() {
                 capture(EventKind::Key {
@@ -1275,7 +1288,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
 
             if WATCH_MOUSE.load(Ordering::Relaxed) && is_down {
                 WATCH_MOUSE.store(false, Ordering::Relaxed);
-                emit(PlatformEvent::UserActivity("a mouse button was clicked"));
+                emit(PlatformEvent::UserActivity(tr!("a mouse button was clicked")));
             }
 
             if CAPTURING.load(Ordering::Relaxed) {
@@ -1455,19 +1468,19 @@ unsafe fn apply_hotkeys(st: &mut ServiceState) -> Vec<HotkeyRegistration> {
         } else if let Err(e) = h.validate() {
             Some(e)
         } else if seen.contains(&h) {
-            Some("Same as another SentinelTask hotkey".into())
+            Some(tr!("Same as another SentinelTask hotkey").into())
         } else if RegisterHotKey(st.hwnd, a.id(), hotkey_mods(&h), h.vk as u32) == 0 {
             // Another program registered the same combination. Our keyboard
             // hook still sees it first in most cases, but the other program
             // will usually react too, so tell the user.
             let err = GetLastError();
             Some(if err == ERROR_HOTKEY_ALREADY_REGISTERED {
-                format!(
+                tr!(
                     "{} — it still works, but that program may react to it too",
-                    super::SHARED_HOTKEY_PREFIX
+                    super::shared_hotkey_prefix()
                 )
             } else {
-                format!("Windows refused this hotkey (error {err})")
+                tr!("Windows refused this hotkey (error {err})", err = err)
             })
         } else {
             None
@@ -1526,7 +1539,7 @@ unsafe fn handle_raw_input(lparam: LPARAM) {
         let acc = ACTIVITY_ACCUM.fetch_add((dx.abs() + dy.abs()) as i64, Ordering::Relaxed);
         if acc + (dx.abs() + dy.abs()) as i64 >= ACTIVITY_THRESHOLD {
             WATCH_MOUSE.store(false, Ordering::Relaxed);
-            emit(PlatformEvent::UserActivity("the mouse was moved"));
+            emit(PlatformEvent::UserActivity(tr!("the mouse was moved")));
         }
     }
     if CAPTURING.load(Ordering::Relaxed) && CAP_DELTAS.load(Ordering::Relaxed) {
@@ -1684,7 +1697,7 @@ impl Service {
                 .map(|a| HotkeyRegistration {
                     action: a,
                     hotkey: a.of(hk),
-                    error: Some("SentinelTask's input service didn't respond — restart SentinelTask".into()),
+                    error: Some(tr!("SentinelTask's input service didn't respond — restart SentinelTask").into()),
                 })
                 .collect(),
         }

@@ -1,6 +1,7 @@
 //! The macro editor (RESEARCH §1 #11, #16): timeline, event table,
 //! per-event editing, clean-up tools and undo/redo.
 
+use sentinel_core::tr;
 use std::collections::BTreeSet;
 
 use eframe::egui::{self, pos2, vec2, Color32, CornerRadius, RichText, Sense, Stroke, StrokeKind};
@@ -51,13 +52,13 @@ impl Default for EditorState {
 
 fn kind_label(k: &EventKind) -> &'static str {
     match k {
-        EventKind::MouseMove { .. } => "Mouse move",
-        EventKind::MouseDelta { .. } => "Raw motion",
-        EventKind::MouseButton { down: true, .. } => "Mouse down",
-        EventKind::MouseButton { down: false, .. } => "Mouse up",
-        EventKind::Wheel { .. } => "Wheel",
-        EventKind::Key { down: true, .. } => "Key down",
-        EventKind::Key { down: false, .. } => "Key up",
+        EventKind::MouseMove { .. } => tr!("Mouse move"),
+        EventKind::MouseDelta { .. } => tr!("Raw motion"),
+        EventKind::MouseButton { down: true, .. } => tr!("Mouse down"),
+        EventKind::MouseButton { down: false, .. } => tr!("Mouse up"),
+        EventKind::Wheel { .. } => tr!("Wheel"),
+        EventKind::Key { down: true, .. } => tr!("Key down"),
+        EventKind::Key { down: false, .. } => tr!("Key up"),
     }
 }
 
@@ -74,19 +75,23 @@ fn details(k: &EventKind) -> String {
     match *k {
         EventKind::MouseMove { x, y } => format!("({x}, {y})"),
         EventKind::MouseDelta { dx, dy } => format!("Δ {dx:+}, {dy:+}"),
-        EventKind::MouseButton { button, x, y, .. } => format!("{} at ({x}, {y})", button.label()),
+        EventKind::MouseButton { button, x, y, .. } => {
+            tr!("{} at ({x}, {y})", button.label(), x = x, y = y)
+        }
         EventKind::Wheel { delta, horizontal, .. } => {
             let notches = delta as f32 / 120.0;
-            format!(
-                "{} {notches:+.1} notch{}",
-                if horizontal { "Horizontal" } else { "Vertical" },
-                if notches.abs() == 1.0 { "" } else { "es" }
-            )
+            let dir = if horizontal { tr!("Horizontal") } else { tr!("Vertical") };
+            let unit = if notches.abs() == 1.0 {
+                tr!("notch")
+            } else {
+                tr!("notches")
+            };
+            format!("{dir} {notches:+.1} {unit}")
         }
         EventKind::Key { key, .. } => {
             let mut s = vk_name(key.vk);
             if key.extended && matches!(key.vk, 0x0D) {
-                s = "Num Enter".into();
+                s = tr!("Num Enter").into();
             }
             s
         }
@@ -145,16 +150,16 @@ impl SentinelApp {
         widgets::page_header(
             ui,
             &p,
-            "Editor",
-            "Fine-tune a macro: trim idle time, fix delays, remove or adjust individual events.",
+            tr!("Editor"),
+            tr!("Fine-tune a macro: trim idle time, fix delays, remove or adjust individual events."),
         );
         if self.doc.is_none() {
             widgets::card(ui, &p, |ui| {
                 widgets::card_title(
                     ui,
                     &p,
-                    "Nothing to edit",
-                    Some("Record a macro or open one from the Library first."),
+                    tr!("Nothing to edit"),
+                    Some(tr!("Record a macro or open one from the Library first.")),
                 );
             });
             return;
@@ -164,8 +169,8 @@ impl SentinelApp {
                 ui,
                 &p,
                 widgets::BannerKind::Info,
-                "Busy",
-                "Editing is disabled while recording or playing.",
+                tr!("Busy"),
+                tr!("Editing is disabled while recording or playing."),
                 &[],
             );
             return;
@@ -192,18 +197,20 @@ impl SentinelApp {
         let mut select_all = false;
         let mut clear = false;
         ui.horizontal_wrapped(|ui| {
-            do_undo = widgets::tool_button(ui, &p, Icon::Undo, "Undo", undo)
+            do_undo = widgets::tool_button(ui, &p, Icon::Undo, tr!("Undo"), undo)
                 .on_hover_text("Ctrl+Z")
                 .clicked();
-            do_redo = widgets::tool_button(ui, &p, Icon::Redo, "Redo", redo)
+            do_redo = widgets::tool_button(ui, &p, Icon::Redo, tr!("Redo"), redo)
                 .on_hover_text("Ctrl+Y")
                 .clicked();
             ui.separator();
-            do_delete = widgets::tool_button(ui, &p, Icon::Trash, &format!("Delete ({n_sel})"), n_sel > 0)
-                .on_hover_text("Delete the selected events (Del). Later events move earlier to close the gap.")
+            do_delete = widgets::tool_button(ui, &p, Icon::Trash, &tr!("Delete ({n_sel})", n_sel = n_sel), n_sel > 0)
+                .on_hover_text(tr!(
+                    "Delete the selected events (Del). Later events move earlier to close the gap."
+                ))
                 .clicked();
-            do_insert = widgets::tool_button(ui, &p, Icon::Plus, "Insert pause", n_sel > 0)
-                .on_hover_text("Insert a pause before the first selected event")
+            do_insert = widgets::tool_button(ui, &p, Icon::Plus, tr!("Insert pause"), n_sel > 0)
+                .on_hover_text(tr!("Insert a pause before the first selected event"))
                 .clicked();
             ui.add(
                 egui::DragValue::new(&mut self.editor.insert_ms)
@@ -212,9 +219,11 @@ impl SentinelApp {
                     .suffix(" ms"),
             );
             ui.separator();
-            select_all = ui.button("Select all").clicked();
-            clear = ui.add_enabled(n_sel > 0, egui::Button::new("Select none")).clicked();
-            ui.checkbox(&mut self.editor.hide_motion, "Hide movement");
+            select_all = ui.button(tr!("Select all")).clicked();
+            clear = ui
+                .add_enabled(n_sel > 0, egui::Button::new(tr!("Select none")))
+                .clicked();
+            ui.checkbox(&mut self.editor.hide_motion, tr!("Hide movement"));
         });
         let del_key = ui.input(|i| i.key_pressed(egui::Key::Delete)) && !ui.ctx().egui_wants_keyboard_input();
         if do_undo {
@@ -227,7 +236,11 @@ impl SentinelApp {
             let sel: Vec<usize> = self.editor.selected.iter().copied().collect();
             self.apply_edit(|e| {
                 edit::delete_events(e, &sel, false);
-                format!("Deleted {} event{}", sel.len(), if sel.len() == 1 { "" } else { "s" })
+                if sel.len() == 1 {
+                    tr!("Deleted {} event", sel.len())
+                } else {
+                    tr!("Deleted {} events", sel.len())
+                }
             });
             self.editor.selected.clear();
         }
@@ -236,7 +249,7 @@ impl SentinelApp {
                 let us = self.editor.insert_ms * 1000;
                 self.apply_edit(|e| {
                     edit::insert_wait(e, first, us);
-                    format!("Inserted a {} pause", format_duration_us(us))
+                    tr!("Inserted a {} pause", format_duration_us(us))
                 });
             }
         }
@@ -254,7 +267,7 @@ impl SentinelApp {
         let recorded = self.doc.as_ref().and_then(|d| d.mac.meta.screen);
         let current = self.screen;
         let mut action: Option<u8> = None;
-        egui::CollapsingHeader::new(RichText::new("Clean-up tools").strong().color(p.text))
+        egui::CollapsingHeader::new(RichText::new(tr!("Clean-up tools")).strong().color(p.text))
             .default_open(true)
             .show(ui, |ui| {
                 widgets::card(ui, &p, |ui| {
@@ -262,25 +275,25 @@ impl SentinelApp {
                         .num_columns(3)
                         .spacing(vec2(14.0, 10.0))
                         .show(ui, |ui| {
-                            ui.label(RichText::new("Trim start").color(p.text_dim));
+                            ui.label(RichText::new(tr!("Trim start")).color(p.text_dim));
                             ui.horizontal(|ui| {
-                                ui.label("Keep");
+                                ui.label(tr!("Keep"));
                                 ui.add(
                                     egui::DragValue::new(&mut self.editor.trim_keep_ms)
                                         .range(0..=60_000)
                                         .speed(10.0)
                                         .suffix(" ms"),
                                 );
-                                ui.label("before the first event");
+                                ui.label(tr!("before the first event"));
                             });
-                            if ui.button("Apply").clicked() {
+                            if ui.button(tr!("Apply")).clicked() {
                                 action = Some(1);
                             }
                             ui.end_row();
 
-                            ui.label(RichText::new("Shorten long pauses").color(p.text_dim));
+                            ui.label(RichText::new(tr!("Shorten long pauses")).color(p.text_dim));
                             ui.horizontal(|ui| {
-                                ui.label("Cap every pause at");
+                                ui.label(tr!("Cap every pause at"));
                                 ui.add(
                                     egui::DragValue::new(&mut self.editor.cap_secs)
                                         .range(0.05..=3600.0)
@@ -288,29 +301,29 @@ impl SentinelApp {
                                         .suffix(" s"),
                                 );
                             });
-                            if ui.button("Apply").clicked() {
+                            if ui.button(tr!("Apply")).clicked() {
                                 action = Some(2);
                             }
                             ui.end_row();
 
-                            ui.label(RichText::new("Change speed").color(p.text_dim));
+                            ui.label(RichText::new(tr!("Change speed")).color(p.text_dim));
                             ui.horizontal(|ui| {
-                                ui.label("Make it");
+                                ui.label(tr!("Make it"));
                                 ui.add(
                                     egui::DragValue::new(&mut self.editor.speed_factor)
                                         .range(0.1..=100.0)
                                         .speed(0.05)
-                                        .suffix("× faster"),
+                                        .suffix(tr!("× faster")),
                                 );
                             });
-                            if ui.button("Apply").clicked() {
+                            if ui.button(tr!("Apply")).clicked() {
                                 action = Some(3);
                             }
                             ui.end_row();
 
-                            ui.label(RichText::new("Shift positions").color(p.text_dim));
+                            ui.label(RichText::new(tr!("Shift positions")).color(p.text_dim));
                             ui.horizontal(|ui| {
-                                ui.label("Move");
+                                ui.label(tr!("Move"));
                                 ui.add(
                                     egui::DragValue::new(&mut self.editor.offset.0)
                                         .range(-20_000..=20_000)
@@ -322,32 +335,36 @@ impl SentinelApp {
                                         .prefix("y "),
                                 );
                                 ui.label(if self.editor.selected.is_empty() {
-                                    "(all)"
+                                    tr!("(all)")
                                 } else {
-                                    "(selected)"
+                                    tr!("(selected)")
                                 });
                             });
-                            if ui.button("Apply").clicked() {
+                            if ui.button(tr!("Apply")).clicked() {
                                 action = Some(4);
                             }
                             ui.end_row();
 
-                            ui.label(RichText::new("Remove").color(p.text_dim));
+                            ui.label(RichText::new(tr!("Remove")).color(p.text_dim));
                             ui.horizontal(|ui| {
                                 if ui
-                                    .button("Mouse movement")
-                                    .on_hover_text("Keep clicks; drop all cursor moves")
+                                    .button(tr!("Mouse movement"))
+                                    .on_hover_text(tr!("Keep clicks; drop all cursor moves"))
                                     .clicked()
                                 {
                                     action = Some(5);
                                 }
-                                if ui.button("Raw motion").on_hover_text("Drop 3D-camera motion").clicked() {
+                                if ui
+                                    .button(tr!("Raw motion"))
+                                    .on_hover_text(tr!("Drop 3D-camera motion"))
+                                    .clicked()
+                                {
                                     action = Some(6);
                                 }
-                                if ui.button("Keyboard").clicked() {
+                                if ui.button(tr!("Keyboard")).clicked() {
                                     action = Some(7);
                                 }
-                                if ui.button("Wheel").clicked() {
+                                if ui.button(tr!("Wheel")).clicked() {
                                     action = Some(8);
                                 }
                             });
@@ -356,12 +373,15 @@ impl SentinelApp {
 
                             if let Some(r) = recorded {
                                 if r.desktop != current.desktop {
-                                    ui.label(RichText::new("Rescale").color(p.text_dim));
-                                    ui.label(format!(
+                                    ui.label(RichText::new(tr!("Rescale")).color(p.text_dim));
+                                    ui.label(tr!(
                                         "from {}×{} to {}×{} (this screen)",
-                                        r.desktop.w, r.desktop.h, current.desktop.w, current.desktop.h
+                                        r.desktop.w,
+                                        r.desktop.h,
+                                        current.desktop.w,
+                                        current.desktop.h
                                     ));
-                                    if ui.button("Apply").clicked() {
+                                    if ui.button(tr!("Apply")).clicked() {
                                         action = Some(9);
                                     }
                                     ui.end_row();
@@ -379,19 +399,19 @@ impl SentinelApp {
         match a {
             1 => self.apply_edit(|e| {
                 edit::trim_leading_idle(e, keep);
-                "Trimmed the start".into()
+                tr!("Trimmed the start").into()
             }),
             2 => self.apply_edit(|e| {
                 let removed = edit::cap_pauses(e, cap);
-                format!("Removed {} of waiting", format_duration_us(removed))
+                tr!("Removed {} of waiting", format_duration_us(removed))
             }),
             3 => self.apply_edit(|e| {
                 edit::scale_time(e, 1.0 / factor);
-                format!("Macro is now {factor}× faster")
+                tr!("Macro is now {factor}× faster", factor = factor)
             }),
             4 => self.apply_edit(|e| {
                 edit::offset_positions(e, dx, dy, if sel.is_empty() { None } else { Some(&sel) });
-                format!("Moved positions by ({dx}, {dy})")
+                tr!("Moved positions by ({dx}, {dy})", dx = dx, dy = dy)
             }),
             5..=8 => {
                 let filter = KindFilter {
@@ -401,14 +421,14 @@ impl SentinelApp {
                     wheel: a == 8,
                     clicks: false,
                 };
-                self.apply_edit(|e| format!("Removed {} events", edit::remove_kinds(e, filter)));
+                self.apply_edit(|e| tr!("Removed {} events", edit::remove_kinds(e, filter)));
                 self.editor.selected.clear();
             }
             9 => {
                 if let Some(r) = recorded {
                     self.apply_edit(|e| {
                         edit::rescale_positions(e, r.desktop, current.desktop);
-                        "Positions rescaled to this screen".into()
+                        tr!("Positions rescaled to this screen").into()
                     });
                     if let Some(d) = self.doc.as_mut() {
                         d.mac.meta.screen = Some(current);
@@ -495,7 +515,7 @@ impl SentinelApp {
                 self.editor.scroll_to = Some(idx);
             }
         }
-        resp.on_hover_text("Click to jump to that moment");
+        resp.on_hover_text(tr!("Click to jump to that moment"));
     }
 
     fn editor_selected_panel(&mut self, ui: &mut egui::Ui) {
@@ -515,12 +535,12 @@ impl SentinelApp {
         widgets::card(ui, &p, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new(format!("Event #{} · {}", idx + 1, kind_label(&ev.kind)))
+                    RichText::new(tr!("Event #{} · {}", idx + 1, kind_label(&ev.kind)))
                         .strong()
                         .color(kind_color(&p, &ev.kind)),
                 );
                 ui.separator();
-                ui.label("Delay before:");
+                ui.label(tr!("Delay before:"));
                 ui.add(
                     egui::DragValue::new(&mut gap_ms)
                         .range(0.0..=3_600_000.0)
@@ -533,7 +553,7 @@ impl SentinelApp {
                     | EventKind::MouseButton { x, y, .. }
                     | EventKind::Wheel { x, y, .. } => {
                         ui.separator();
-                        ui.label("Position:");
+                        ui.label(tr!("Position:"));
                         changed |= ui.add(egui::DragValue::new(x).prefix("x ")).changed();
                         changed |= ui.add(egui::DragValue::new(y).prefix("y ")).changed();
                         if let EventKind::Wheel { delta, .. } = &mut ev.kind {
@@ -548,11 +568,11 @@ impl SentinelApp {
                     EventKind::Key { key, .. } => {
                         ui.separator();
                         ui.label(
-                            RichText::new(format!(
+                            RichText::new(tr!(
                                 "{} (scan 0x{:02X}{})",
                                 vk_name(key.vk),
                                 key.scan,
-                                if key.extended { ", extended" } else { "" }
+                                if key.extended { tr!(", extended") } else { "" }
                             ))
                             .color(p.text_dim),
                         );
@@ -620,7 +640,7 @@ impl SentinelApp {
             }
             table
                 .header(24.0, |mut h| {
-                    for t in ["#", "Time", "Delay", "Type", "Details"] {
+                    for t in ["#", tr!("Time"), tr!("Delay"), tr!("Type"), tr!("Details")] {
                         h.col(|ui| {
                             ui.label(RichText::new(t).size(12.0).strong().color(p.text_faint));
                         });

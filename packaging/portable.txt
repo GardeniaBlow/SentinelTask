@@ -1,5 +1,14 @@
-SentinelTask — portable mode
+SentinelTask — 便携模式 / portable mode
 
+【简体中文】
+因为存在这个文件，SentinelTask 会把设置、宏库（“Macros” 文件夹）和日志
+保存在 SentinelTask.exe 旁边，而不是保存在用户目录里——整个文件夹可以
+直接放进 U 盘带走。
+
+删除这个文件，设置和宏就会改为保存在用户目录中
+（%APPDATA%\SentinelTask 与 文档\SentinelTask）。
+
+[English]
 Because this file is here, SentinelTask keeps its settings, macro library
 ("Macros" folder) and logs next to SentinelTask.exe instead of in your user
 profile. That makes the whole folder easy to carry on a USB stick.

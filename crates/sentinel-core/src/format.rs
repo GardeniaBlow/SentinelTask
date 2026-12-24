@@ -11,6 +11,7 @@
 //! [t_us, "K", vk, scan, extended, down]     key
 //! ```
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -32,13 +33,23 @@ pub enum FormatError {
 impl std::fmt::Display for FormatError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            FormatError::Json(e) => write!(f, "invalid JSON: {e}"),
-            FormatError::NotAMacro => write!(f, "this file is not a SentinelTask macro"),
+            FormatError::Json(e) => write!(f, "{}", tr!("invalid JSON: {e}", e = e)),
+            FormatError::NotAMacro => f.write_str(tr!("this file is not a SentinelTask macro")),
             FormatError::TooNew(v) => write!(
                 f,
-                "this macro was saved by a newer SentinelTask (format v{v}); please update"
+                "{}",
+                tr!(
+                    "this macro was saved by a newer SentinelTask (format v{v}); please update",
+                    v = v
+                )
             ),
-            FormatError::BadEvent { index, reason } => write!(f, "event #{index} is invalid: {reason}"),
+            FormatError::BadEvent { index, reason } => {
+                write!(
+                    f,
+                    "{}",
+                    tr!("event #{index} is invalid: {reason}", index = index, reason = reason)
+                )
+            }
         }
     }
 }
@@ -82,15 +93,15 @@ pub fn event_to_value(e: &Event) -> Value {
 }
 
 pub fn event_from_value(v: &Value) -> Result<Event, String> {
-    let arr = v.as_array().ok_or("not an array")?;
+    let arr = v.as_array().ok_or_else(|| tr!("not an array").to_string())?;
     let int = |i: usize| -> Result<i64, String> {
         arr.get(i)
             .and_then(Value::as_i64)
-            .ok_or_else(|| format!("field {i} missing or not an integer"))
+            .ok_or_else(|| tr!("field {i} missing or not an integer", i = i).to_string())
     };
     let i32_at = |i: usize| -> Result<i32, String> {
         let v = int(i)?;
-        i32::try_from(v).map_err(|_| format!("field {i} out of range"))
+        i32::try_from(v).map_err(|_| tr!("field {i} out of range", i = i).to_string())
     };
     let flag = |i: usize| -> Result<bool, String> {
         match arr.get(i) {
@@ -98,12 +109,18 @@ pub fn event_from_value(v: &Value) -> Result<Event, String> {
             Some(v) => v
                 .as_i64()
                 .map(|n| n != 0)
-                .ok_or_else(|| format!("field {i} not a flag")),
-            None => Err(format!("field {i} missing")),
+                .ok_or_else(|| tr!("field {i} not a flag", i = i).to_string()),
+            None => Err(tr!("field {i} missing", i = i).to_string()),
         }
     };
-    let t = arr.first().and_then(Value::as_u64).ok_or("time missing or negative")?;
-    let tag = arr.get(1).and_then(Value::as_str).ok_or("type tag missing")?;
+    let t = arr
+        .first()
+        .and_then(Value::as_u64)
+        .ok_or_else(|| tr!("time missing or negative").to_string())?;
+    let tag = arr
+        .get(1)
+        .and_then(Value::as_str)
+        .ok_or_else(|| tr!("type tag missing").to_string())?;
     let kind = match tag {
         "M" => EventKind::MouseMove {
             x: i32_at(2)?,
@@ -114,7 +131,7 @@ pub fn event_from_value(v: &Value) -> Result<Event, String> {
             dy: i32_at(3)?,
         },
         "B" => EventKind::MouseButton {
-            button: MouseButton::from_code(int(2)? as u8).ok_or("unknown mouse button")?,
+            button: MouseButton::from_code(int(2)? as u8).ok_or_else(|| tr!("unknown mouse button").to_string())?,
             down: flag(3)?,
             x: i32_at(4)?,
             y: i32_at(5)?,
@@ -126,14 +143,14 @@ pub fn event_from_value(v: &Value) -> Result<Event, String> {
             y: i32_at(5)?,
         },
         "K" => {
-            let vk = u16::try_from(int(2)?).map_err(|_| "vk out of range")?;
-            let scan = u16::try_from(int(3)?).map_err(|_| "scan out of range")?;
+            let vk = u16::try_from(int(2)?).map_err(|_| tr!("vk out of range").to_string())?;
+            let scan = u16::try_from(int(3)?).map_err(|_| tr!("scan out of range").to_string())?;
             EventKind::Key {
                 key: Key::new(vk, scan, flag(4)?),
                 down: flag(5)?,
             }
         }
-        other => return Err(format!("unknown event type {other:?}")),
+        other => return Err(tr!("unknown event type {other:?}", other = other)),
     };
     Ok(Event::new(t, kind))
 }

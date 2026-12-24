@@ -1,6 +1,7 @@
 //! Non-Windows stand-in used for development and CI. It mirrors the
 //! Windows API surface but captures and injects nothing.
 
+use sentinel_core::tr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -13,6 +14,14 @@ use sentinel_core::state::PressedState;
 use sentinel_core::{EventKind, MouseMode, ScreenInfo};
 
 use super::{CaptureConfig, Captured, HotkeyAction, HotkeyRegistration, PlatformEvent, Waker, WindowInfo};
+
+/// Non-Windows stand-in: follow the `LANG` environment variable.
+pub fn system_language_is_chinese() -> bool {
+    std::env::var("LANG")
+        .or_else(|_| std::env::var("LC_ALL"))
+        .map(|v| v.to_ascii_lowercase().starts_with("zh"))
+        .unwrap_or(false)
+}
 
 pub fn init_process() {
     let _ = epoch();
@@ -90,7 +99,7 @@ pub fn own_pid() -> u32 {
 }
 
 pub fn restart_as_admin(_args: &[String]) -> Result<(), String> {
-    Err("Only available on Windows".into())
+    Err(tr!("Only available on Windows").into())
 }
 
 pub fn http_get(
@@ -99,7 +108,7 @@ pub fn http_get(
     _max_bytes: u64,
     _progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<Vec<u8>, String> {
-    Err("downloading is only available on Windows".into())
+    Err(tr!("downloading is only available on Windows").into())
 }
 
 pub fn wait_for_process_exit(_pid: u32, _timeout: Duration) {}

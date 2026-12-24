@@ -3,14 +3,16 @@
 use eframe::egui::{self, vec2, RichText};
 
 use sentinel_core::clicker::{ClickAction, ClickLimit, ClickLocation};
+use sentinel_core::i18n::Language;
 use sentinel_core::settings::{OverlayCorner, Theme};
+use sentinel_core::tr;
 use sentinel_core::util::format_duration_us;
 use sentinel_core::MouseButton;
 
 use crate::platform::{self, HotkeyAction};
 
 use super::app::{Modal, Mode, Page, SentinelApp, ToastKind};
-use super::widgets::{self, BannerKind, Icon};
+use super::widgets::{self, Icon};
 
 /// Map an egui key to a Windows virtual-key code.
 pub fn egui_key_to_vk(k: egui::Key) -> Option<u16> {
@@ -100,10 +102,10 @@ fn ago(t: std::time::SystemTime) -> String {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     match secs {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", secs / 60),
-        3600..=86_399 => format!("{} h ago", secs / 3600),
-        _ => format!("{} days ago", secs / 86_400),
+        0..=59 => tr!("just now").into(),
+        60..=3599 => tr!("{} min ago", secs / 60),
+        3600..=86_399 => tr!("{} h ago", secs / 3600),
+        _ => tr!("{} days ago", secs / 86_400),
     }
 }
 
@@ -117,8 +119,8 @@ impl SentinelApp {
         widgets::page_header(
             ui,
             &p,
-            "Library",
-            "All your saved macros. Recordings are saved here automatically.",
+            tr!("Library"),
+            tr!("All your saved macros. Recordings are saved here automatically."),
         );
         let idle = self.mode.is_idle();
         let mut open_dialog = false;
@@ -127,12 +129,12 @@ impl SentinelApp {
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.library_search)
-                    .hint_text("Search macros…")
+                    .hint_text(tr!("Search macros…"))
                     .desired_width(260.0),
             );
-            open_dialog = widgets::tool_button(ui, &p, Icon::Import, "Open / import .rec…", idle).clicked();
-            open_folder = widgets::tool_button(ui, &p, Icon::Folder, "Show folder", true).clicked();
-            refresh = ui.button("Refresh").clicked();
+            open_dialog = widgets::tool_button(ui, &p, Icon::Import, tr!("Open / import .rec…"), idle).clicked();
+            open_folder = widgets::tool_button(ui, &p, Icon::Folder, tr!("Show folder"), true).clicked();
+            refresh = ui.button(tr!("Refresh")).clicked();
         });
         ui.label(
             RichText::new(self.library.dir.display().to_string())
@@ -165,11 +167,13 @@ impl SentinelApp {
                     ui,
                     &p,
                     if self.library.entries.is_empty() {
-                        "Your library is empty"
+                        tr!("Your library is empty")
                     } else {
-                        "No matches"
+                        tr!("No matches")
                     },
-                    Some("Recordings appear here automatically. You can also import TinyTask .rec files."),
+                    Some(tr!(
+                        "Recordings appear here automatically. You can also import TinyTask .rec files."
+                    )),
                 );
             });
             return;
@@ -200,7 +204,7 @@ impl SentinelApp {
                             ui.add_space(-5.0);
                             let line = match &e.error {
                                 Some(err) => err.clone(),
-                                None => format!(
+                                None => tr!(
                                     "{} · {} clicks · {} keys · {}",
                                     format_duration_us(e.stats.duration_us),
                                     e.stats.clicks,
@@ -216,19 +220,19 @@ impl SentinelApp {
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if widgets::tool_button(ui, &p, Icon::Trash, "", idle)
-                                .on_hover_text("Delete")
+                                .on_hover_text(tr!("Delete"))
                                 .clicked()
                             {
                                 self.modal = Some(Modal::ConfirmDelete(e.path.clone(), e.name.clone()));
                             }
                             if widgets::tool_button(ui, &p, Icon::Folder, "", true)
-                                .on_hover_text("Show in Explorer")
+                                .on_hover_text(tr!("Show in Explorer"))
                                 .clicked()
                             {
                                 platform::reveal_in_explorer(&e.path);
                             }
                             if widgets::tool_button(ui, &p, Icon::Edit, "", idle && e.error.is_none())
-                                .on_hover_text("Rename")
+                                .on_hover_text(tr!("Rename"))
                                 .clicked()
                             {
                                 self.modal = Some(Modal::Rename {
@@ -236,10 +240,14 @@ impl SentinelApp {
                                     name: e.name.clone(),
                                 });
                             }
-                            if widgets::tool_button(ui, &p, Icon::Play, "Play", idle && e.error.is_none()).clicked() {
+                            if widgets::tool_button(ui, &p, Icon::Play, tr!("Play"), idle && e.error.is_none())
+                                .clicked()
+                            {
                                 play = Some(e.path.clone());
                             }
-                            if widgets::tool_button(ui, &p, Icon::Expand, "Open", idle && e.error.is_none()).clicked() {
+                            if widgets::tool_button(ui, &p, Icon::Expand, tr!("Open"), idle && e.error.is_none())
+                                .clicked()
+                            {
                                 open = Some(e.path.clone());
                             }
                         });
@@ -273,8 +281,8 @@ impl SentinelApp {
         widgets::page_header(
             ui,
             &p,
-            "Auto Clicker",
-            "Click or press a key repeatedly at a steady rate — no recording needed.",
+            tr!("Auto Clicker"),
+            tr!("Click or press a key repeatedly at a steady rate — no recording needed."),
         );
         let running = matches!(self.mode, Mode::Clicking { .. });
         let idle = self.mode.is_idle();
@@ -284,7 +292,7 @@ impl SentinelApp {
                     ui,
                     &p,
                     if running { Icon::Stop } else { Icon::Play },
-                    if running { "Stop" } else { "Start" },
+                    if running { tr!("Stop") } else { tr!("Start") },
                     &self.hotkey_text(HotkeyAction::Clicker),
                     p.play,
                     running,
@@ -296,27 +304,27 @@ impl SentinelApp {
                 ui.add_space(10.0);
                 ui.vertical(|ui| {
                     if let Mode::Clicking { handle } = &self.mode {
-                        ui.label(RichText::new("Clicking…").size(22.0).strong().color(p.play));
+                        ui.label(RichText::new(tr!("Clicking…")).size(22.0).strong().color(p.play));
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 26.0;
-                            widgets::stat(ui, &p, &handle.clicks().to_string(), "clicks");
+                            widgets::stat(ui, &p, &handle.clicks().to_string(), tr!("clicks"));
                             widgets::stat(
                                 ui,
                                 &p,
                                 &sentinel_core::util::format_clock_us(handle.elapsed_us()),
-                                "elapsed",
+                                tr!("elapsed"),
                             );
                         });
                     } else {
                         let c = &self.settings.clicker;
                         ui.label(
-                            RichText::new(format!("{:.1} clicks per second", c.clicks_per_second()))
+                            RichText::new(tr!("{:.1} clicks per second", c.clicks_per_second()))
                                 .size(20.0)
                                 .strong()
                                 .color(p.text),
                         );
                         ui.label(
-                            RichText::new(format!(
+                            RichText::new(tr!(
                                 "Press {} anywhere to start or stop. {} stops everything.",
                                 self.hotkey_text(HotkeyAction::Clicker),
                                 self.hotkey_text(HotkeyAction::EmergencyStop)
@@ -334,7 +342,7 @@ impl SentinelApp {
         let mut cancel_pick = self.picking_point && ui.input(|i| i.key_pressed(egui::Key::Escape));
         ui.add_enabled_ui(idle, |ui| {
             widgets::card(ui, &p, |ui| {
-                widgets::card_title(ui, &p, "What to click", None);
+                widgets::card_title(ui, &p, tr!("What to click"), None);
                 let c = &mut self.settings.clicker;
                 #[derive(Clone, Copy, PartialEq)]
                 enum A {
@@ -345,8 +353,13 @@ impl SentinelApp {
                     ClickAction::Mouse { .. } => A::Mouse,
                     ClickAction::Key { .. } => A::Key,
                 };
-                widgets::form_row(ui, &p, "Action", |ui| {
-                    if widgets::segmented(ui, &p, &mut a, &[(A::Mouse, "Mouse button"), (A::Key, "Keyboard key")]) {
+                widgets::form_row(ui, &p, tr!("Action"), |ui| {
+                    if widgets::segmented(
+                        ui,
+                        &p,
+                        &mut a,
+                        &[(A::Mouse, tr!("Mouse button")), (A::Key, tr!("Keyboard key"))],
+                    ) {
                         c.action = match a {
                             A::Mouse => ClickAction::Mouse {
                                 button: MouseButton::Left,
@@ -361,31 +374,32 @@ impl SentinelApp {
                 });
                 match &mut c.action {
                     ClickAction::Mouse { button, double } => {
-                        widgets::form_row(ui, &p, "Button", |ui| {
+                        widgets::form_row(ui, &p, tr!("Button"), |ui| {
                             changed |= widgets::segmented(
                                 ui,
                                 &p,
                                 button,
                                 &[
-                                    (MouseButton::Left, "Left"),
-                                    (MouseButton::Right, "Right"),
-                                    (MouseButton::Middle, "Middle"),
-                                    (MouseButton::X1, "Back"),
-                                    (MouseButton::X2, "Forward"),
+                                    (MouseButton::Left, tr!("Left")),
+                                    (MouseButton::Right, tr!("Right")),
+                                    (MouseButton::Middle, tr!("Middle")),
+                                    (MouseButton::X1, tr!("Back")),
+                                    (MouseButton::X2, tr!("Forward")),
                                 ],
                             );
                         });
-                        widgets::form_row(ui, &p, "Click type", |ui| {
-                            changed |= widgets::segmented(ui, &p, double, &[(false, "Single"), (true, "Double")]);
+                        widgets::form_row(ui, &p, tr!("Click type"), |ui| {
+                            changed |=
+                                widgets::segmented(ui, &p, double, &[(false, tr!("Single")), (true, tr!("Double"))]);
                         });
                     }
                     ClickAction::Key { key } => {
-                        widgets::form_row(ui, &p, "Key", |ui| {
+                        widgets::form_row(ui, &p, tr!("Key"), |ui| {
                             let mut text = key.to_string();
                             let r = ui.add(
                                 egui::TextEdit::singleline(&mut text)
                                     .desired_width(200.0)
-                                    .hint_text("e.g. Space, E, Ctrl+F"),
+                                    .hint_text(tr!("e.g. Space, E, Ctrl+F")),
                             );
                             if r.changed() {
                                 if let Some(h) = sentinel_core::keys::Hotkey::parse(&text) {
@@ -394,20 +408,20 @@ impl SentinelApp {
                                 }
                             }
                             ui.label(
-                                RichText::new("Type a key name, e.g. Space, E, F5, Ctrl+V")
+                                RichText::new(tr!("Type a key name, e.g. Space, E, F5, Ctrl+V"))
                                     .size(12.0)
                                     .color(p.text_faint),
                             );
                         });
                     }
                 }
-                widgets::form_row(ui, &p, "Where", |ui| {
+                widgets::form_row(ui, &p, tr!("Where"), |ui| {
                     let mut fixed = matches!(c.location, ClickLocation::Fixed { .. });
                     if widgets::segmented(
                         ui,
                         &p,
                         &mut fixed,
-                        &[(false, "Wherever the cursor is"), (true, "A fixed spot")],
+                        &[(false, tr!("Wherever the cursor is")), (true, tr!("A fixed spot"))],
                     ) {
                         c.location = if fixed {
                             let (x, y) = platform::cursor_pos();
@@ -421,12 +435,12 @@ impl SentinelApp {
                         changed |= ui.add(egui::DragValue::new(x).prefix("x ")).changed();
                         changed |= ui.add(egui::DragValue::new(y).prefix("y ")).changed();
                         if self.picking_point {
-                            cancel_pick = ui.button("Cancel picking").clicked();
-                            ui.label(RichText::new("Left-click the spot…").color(p.accent));
+                            cancel_pick = ui.button(tr!("Cancel picking")).clicked();
+                            ui.label(RichText::new(tr!("Left-click the spot…")).color(p.accent));
                         } else {
                             pick = ui
-                                .button("Pick on screen…")
-                                .on_hover_text("Then left-click the spot (Esc cancels)")
+                                .button(tr!("Pick on screen…"))
+                                .on_hover_text(tr!("Then left-click the spot (Esc cancels)"))
                                 .clicked();
                         }
                     }
@@ -434,9 +448,9 @@ impl SentinelApp {
             });
             ui.add_space(12.0);
             widgets::card(ui, &p, |ui| {
-                widgets::card_title(ui, &p, "Timing", None);
+                widgets::card_title(ui, &p, tr!("Timing"), None);
                 let c = &mut self.settings.clicker;
-                widgets::form_row(ui, &p, "Every", |ui| {
+                widgets::form_row(ui, &p, tr!("Every"), |ui| {
                     changed |= ui
                         .add(
                             egui::DragValue::new(&mut c.interval_ms)
@@ -445,19 +459,19 @@ impl SentinelApp {
                                 .suffix(" ms"),
                         )
                         .changed();
-                    for (label, ms) in [("10/s", 100), ("20/s", 50), ("1/s", 1000), ("Every 5 s", 5000)] {
+                    for (label, ms) in [("10/s", 100), ("20/s", 50), ("1/s", 1000), (tr!("Every 5 s"), 5000)] {
                         if ui.selectable_label(c.interval_ms == ms, label).clicked() {
                             c.interval_ms = ms;
                             changed = true;
                         }
                     }
                 });
-                widgets::form_row(ui, &p, "Hold for", |ui| {
+                widgets::form_row(ui, &p, tr!("Hold for"), |ui| {
                     changed |= ui
                         .add(egui::DragValue::new(&mut c.hold_ms).range(1..=60_000).suffix(" ms"))
                         .changed();
                     ui.label(
-                        RichText::new("how long each press lasts")
+                        RichText::new(tr!("how long each press lasts"))
                             .size(12.0)
                             .color(p.text_faint),
                     );
@@ -473,15 +487,15 @@ impl SentinelApp {
                     ClickLimit::Count { .. } => L::Count,
                     ClickLimit::Duration { .. } => L::Duration,
                 };
-                widgets::form_row(ui, &p, "Stop", |ui| {
+                widgets::form_row(ui, &p, tr!("Stop"), |ui| {
                     if widgets::segmented(
                         ui,
                         &p,
                         &mut l,
                         &[
-                            (L::Unlimited, "When I stop it"),
-                            (L::Count, "After N clicks"),
-                            (L::Duration, "After a time"),
+                            (L::Unlimited, tr!("When I stop it")),
+                            (L::Count, tr!("After N clicks")),
+                            (L::Duration, tr!("After a time")),
                         ],
                     ) {
                         c.limit = match l {
@@ -494,13 +508,17 @@ impl SentinelApp {
                     match &mut c.limit {
                         ClickLimit::Count { clicks } => {
                             changed |= ui
-                                .add(egui::DragValue::new(clicks).range(1..=100_000_000).suffix(" clicks"))
+                                .add(
+                                    egui::DragValue::new(clicks)
+                                        .range(1..=100_000_000)
+                                        .suffix(tr!(" clicks")),
+                                )
                                 .changed();
                         }
                         ClickLimit::Duration { secs } => {
                             let mut m = *secs / 60;
                             if ui
-                                .add(egui::DragValue::new(&mut m).range(1..=100_000).suffix(" min"))
+                                .add(egui::DragValue::new(&mut m).range(1..=100_000).suffix(tr!(" min")))
                                 .changed()
                             {
                                 *secs = m.max(1) * 60;
@@ -521,7 +539,7 @@ impl SentinelApp {
         if pick {
             self.picking_point = true;
             self.service.begin_point_pick(true);
-            self.toast(ToastKind::Info, "Left-click the spot to use (Esc cancels).");
+            self.toast(ToastKind::Info, tr!("Left-click the spot to use (Esc cancels)."));
         }
     }
 
@@ -543,8 +561,8 @@ impl SentinelApp {
         widgets::page_header(
             ui,
             &p,
-            "Settings",
-            "Hotkeys, recording, safety and appearance. Changes save automatically.",
+            tr!("Settings"),
+            tr!("Hotkeys, recording, safety and appearance. Changes save automatically."),
         );
         let idle = self.mode.is_idle();
 
@@ -553,8 +571,10 @@ impl SentinelApp {
             widgets::card_title(
                 ui,
                 &p,
-                "Hotkeys",
-                Some("Global shortcuts that work in any program. Click one and press the new combination."),
+                tr!("Hotkeys"),
+                Some(tr!(
+                    "Global shortcuts that work in any program. Click one and press the new combination."
+                )),
             );
             for a in HotkeyAction::ALL {
                 ui.horizontal(|ui| {
@@ -568,7 +588,7 @@ impl SentinelApp {
                     );
                     let capturing = self.capturing_hotkey == Some(a);
                     let label = if capturing {
-                        "Press the new keys…".to_string()
+                        tr!("Press the new keys…").to_string()
                     } else {
                         self.hotkey_text(a)
                     };
@@ -583,28 +603,28 @@ impl SentinelApp {
                         self.begin_key_capture(a);
                     }
                     if capturing {
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr!("Cancel")).clicked() {
                             self.finish_key_capture(None);
                         }
-                        ui.label(RichText::new("or press Esc").size(12.0).color(p.text_faint));
+                        ui.label(RichText::new(tr!("or press Esc")).size(12.0).color(p.text_faint));
                         return;
                     }
                     match self.hotkey_error(a) {
-                        Some(e) if e.starts_with(crate::platform::SHARED_HOTKEY_PREFIX) => {
-                            widgets::pill(ui, "Active · shared", p.warn_fg, p.warn_bg).on_hover_text(e);
+                        Some(e) if e.starts_with(crate::platform::shared_hotkey_prefix()) => {
+                            widgets::pill(ui, tr!("Active · shared"), p.warn_fg, p.warn_bg).on_hover_text(e);
                             ui.label(
-                                RichText::new("Another program uses this too")
+                                RichText::new(tr!("Another program uses this too"))
                                     .size(12.0)
                                     .color(p.warn_fg),
                             )
                             .on_hover_text(e);
                         }
                         Some(e) => {
-                            widgets::pill(ui, "Unavailable", p.danger, p.err_bg).on_hover_text(e);
+                            widgets::pill(ui, tr!("Unavailable"), p.danger, p.err_bg).on_hover_text(e);
                             ui.label(RichText::new(e).size(12.0).color(p.danger));
                         }
                         None => {
-                            widgets::pill(ui, "Active", p.play, p.ok_bg);
+                            widgets::pill(ui, tr!("Active"), p.play, p.ok_bg);
                         }
                     }
                 });
@@ -614,7 +634,7 @@ impl SentinelApp {
                 if ui
                     .add_enabled(
                         idle && self.capturing_hotkey.is_none(),
-                        egui::Button::new("Restore TinyTask-style defaults"),
+                        egui::Button::new(tr!("Restore TinyTask-style defaults")),
                     )
                     .clicked()
                 {
@@ -623,9 +643,11 @@ impl SentinelApp {
                     self.reregister_hotkeys();
                 }
                 ui.label(
-                    RichText::new("Emergency stop always stops everything and releases every key and mouse button.")
-                        .size(12.0)
-                        .color(p.text_faint),
+                    RichText::new(tr!(
+                        "Emergency stop always stops everything and releases every key and mouse button."
+                    ))
+                    .size(12.0)
+                    .color(p.text_faint),
                 );
             });
         });
@@ -633,31 +655,31 @@ impl SentinelApp {
 
         let mut changed = false;
         widgets::card(ui, &p, |ui| {
-            widgets::card_title(ui, &p, "Recording", None);
+            widgets::card_title(ui, &p, tr!("Recording"), None);
             let r = &mut self.settings.recording;
             changed |= widgets::toggle_row(
                 ui,
                 &p,
                 &mut r.record_mouse_moves,
-                "Record mouse movement",
-                "Turn off to record only clicks, scrolls and keys.",
+                tr!("Record mouse movement"),
+                tr!("Turn off to record only clicks, scrolls and keys."),
             );
             changed |= widgets::toggle_row(
                 ui,
                 &p,
                 &mut r.record_raw_deltas,
-                "Record raw mouse motion",
-                "Needed to replay camera movement in 3D games that lock the cursor.",
+                tr!("Record raw mouse motion"),
+                tr!("Needed to replay camera movement in 3D games that lock the cursor."),
             );
-            changed |= widgets::toggle_row(ui, &p, &mut r.record_keyboard, "Record keyboard", "");
+            changed |= widgets::toggle_row(ui, &p, &mut r.record_keyboard, tr!("Record keyboard"), "");
             changed |= widgets::toggle_row(
                 ui,
                 &p,
                 &mut r.capture_target_window,
-                "Remember the target window",
-                "Stores which program you recorded in, for the “only play into the target window” option.",
+                tr!("Remember the target window"),
+                tr!("Stores which program you recorded in, for the “only play into the target window” option."),
             );
-            widgets::form_row(ui, &p, "Mouse sample rate", |ui| {
+            widgets::form_row(ui, &p, tr!("Mouse sample rate"), |ui| {
                 changed |= widgets::segmented(
                     ui,
                     &p,
@@ -665,47 +687,51 @@ impl SentinelApp {
                     &[(125, "125 Hz"), (250, "250 Hz"), (500, "500 Hz"), (1000, "1000 Hz")],
                 );
             });
-            widgets::form_row(ui, &p, "Countdown", |ui| {
+            widgets::form_row(ui, &p, tr!("Countdown"), |ui| {
                 changed |= ui
                     .add(egui::DragValue::new(&mut r.countdown_secs).range(0..=30).suffix(" s"))
                     .changed();
-                ui.label(RichText::new("before recording starts").size(12.0).color(p.text_faint));
+                ui.label(
+                    RichText::new(tr!("before recording starts"))
+                        .size(12.0)
+                        .color(p.text_faint),
+                );
             });
         });
         ui.add_space(12.0);
 
         widgets::card(ui, &p, |ui| {
-            widgets::card_title(ui, &p, "Playback & safety", None);
+            widgets::card_title(ui, &p, tr!("Playback & safety"), None);
             let s = &mut self.settings.safety;
             changed |= widgets::toggle_row(
                 ui,
                 &p,
                 &mut s.prevent_sleep,
-                "Keep the PC awake while playing",
-                "Stops Windows from sleeping or turning off the screen during long runs.",
+                tr!("Keep the PC awake while playing"),
+                tr!("Stops Windows from sleeping or turning off the screen during long runs."),
             );
             changed |= widgets::toggle_row(
                 ui,
                 &p,
                 &mut s.stop_on_user_mouse,
-                "Stop when I move or click the mouse",
-                "Take back control instantly by using the mouse.",
+                tr!("Stop when I move or click the mouse"),
+                tr!("Take back control instantly by using the mouse."),
             );
             changed |= widgets::toggle_row(
                 ui,
                 &p,
                 &mut s.stop_on_user_key,
-                "Stop when I press a key",
-                "Hotkeys don't count.",
+                tr!("Stop when I press a key"),
+                tr!("Hotkeys don't count."),
             );
             changed |= widgets::toggle_row(
                 ui,
                 &p,
                 &mut s.warn_elevation,
-                "Warn about administrator windows",
-                "Explain when Windows would silently block input to an elevated program.",
+                tr!("Warn about administrator windows"),
+                tr!("Explain when Windows would silently block input to an elevated program."),
             );
-            widgets::form_row(ui, &p, "Countdown", |ui| {
+            widgets::form_row(ui, &p, tr!("Countdown"), |ui| {
                 changed |= ui
                     .add(
                         egui::DragValue::new(&mut s.play_countdown_secs)
@@ -713,14 +739,18 @@ impl SentinelApp {
                             .suffix(" s"),
                     )
                     .changed();
-                ui.label(RichText::new("before playback starts").size(12.0).color(p.text_faint));
+                ui.label(
+                    RichText::new(tr!("before playback starts"))
+                        .size(12.0)
+                        .color(p.text_faint),
+                );
             });
             if widgets::toggle_row(
                 ui,
                 &p,
                 &mut s.virtual_key_injection,
-                "Compatibility keyboard mode",
-                "Send virtual keys instead of hardware scan codes. Leave off for games; try it if keys don't arrive over remote desktop.",
+                tr!("Compatibility keyboard mode"),
+                tr!("Send virtual keys instead of hardware scan codes. Leave off for games; try it if keys don't arrive over remote desktop."),
             ) {
                 platform::set_virtual_key_injection(s.virtual_key_injection);
                 changed = true;
@@ -729,28 +759,50 @@ impl SentinelApp {
         ui.add_space(12.0);
 
         let mut theme_changed = false;
+        let mut pick_lang: Option<Language> = None;
         widgets::card(ui, &p, |ui| {
-            widgets::card_title(ui, &p, "Appearance", None);
+            widgets::card_title(ui, &p, tr!("Appearance"), None);
             let u = &mut self.settings.ui;
-            widgets::form_row(ui, &p, "Theme", |ui| {
-                theme_changed |=
-                    widgets::segmented(ui, &p, &mut u.theme, &[(Theme::Dark, "Dark"), (Theme::Light, "Light")]);
+            widgets::form_row(ui, &p, tr!("Language"), |ui| {
+                let mut lang = u.language;
+                if widgets::segmented(
+                    ui,
+                    &p,
+                    &mut lang,
+                    &[
+                        (Language::System, tr!("System")),
+                        (Language::English, "English"),
+                        (Language::Chinese, "简体中文"),
+                    ],
+                ) {
+                    u.language = lang;
+                    pick_lang = Some(lang);
+                    changed = true;
+                }
             });
-            widgets::form_row(ui, &p, "Status overlay", |ui| {
+            widgets::form_row(ui, &p, tr!("Theme"), |ui| {
+                theme_changed |= widgets::segmented(
+                    ui,
+                    &p,
+                    &mut u.theme,
+                    &[(Theme::Dark, tr!("Dark")), (Theme::Light, tr!("Light"))],
+                );
+            });
+            widgets::form_row(ui, &p, tr!("Status overlay"), |ui| {
                 changed |= widgets::segmented(
                     ui,
                     &p,
                     &mut u.overlay,
                     &[
-                        (OverlayCorner::TopLeft, "Top left"),
-                        (OverlayCorner::TopRight, "Top right"),
-                        (OverlayCorner::BottomLeft, "Bottom left"),
-                        (OverlayCorner::BottomRight, "Bottom right"),
-                        (OverlayCorner::Hidden, "Off"),
+                        (OverlayCorner::TopLeft, tr!("Top left")),
+                        (OverlayCorner::TopRight, tr!("Top right")),
+                        (OverlayCorner::BottomLeft, tr!("Bottom left")),
+                        (OverlayCorner::BottomRight, tr!("Bottom right")),
+                        (OverlayCorner::Hidden, tr!("Off")),
                     ],
                 );
             });
-            widgets::form_row(ui, &p, "Zoom", |ui| {
+            widgets::form_row(ui, &p, tr!("Zoom"), |ui| {
                 theme_changed |= ui
                     .add(egui::Slider::new(&mut u.zoom, 0.8..=1.6).step_by(0.05).suffix("×"))
                     .drag_stopped();
@@ -759,11 +811,11 @@ impl SentinelApp {
                 ui,
                 &p,
                 &mut u.minimize_while_running,
-                "Minimize while recording or playing",
+                tr!("Minimize while recording or playing"),
                 "",
             );
             let mut top = u.always_on_top;
-            if widgets::toggle_row(ui, &p, &mut top, "Always on top", "") {
+            if widgets::toggle_row(ui, &p, &mut top, tr!("Always on top"), "") {
                 u.always_on_top = top;
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::WindowLevel(if top {
                     egui::WindowLevel::AlwaysOnTop
@@ -781,26 +833,26 @@ impl SentinelApp {
         let mut pick_dir = false;
         let mut reset_dir = false;
         widgets::card(ui, &p, |ui| {
-            widgets::card_title(ui, &p, "Storage", None);
-            widgets::form_row(ui, &p, "Library folder", |ui| {
+            widgets::card_title(ui, &p, tr!("Storage"), None);
+            widgets::form_row(ui, &p, tr!("Library folder"), |ui| {
                 ui.label(RichText::new(self.library.dir.display().to_string()).color(p.text_dim));
             });
             ui.horizontal(|ui| {
                 ui.add_space(138.0);
-                pick_dir = ui.add_enabled(idle, egui::Button::new("Change…")).clicked();
+                pick_dir = ui.add_enabled(idle, egui::Button::new(tr!("Change…"))).clicked();
                 reset_dir = ui
                     .add_enabled(
                         idle && !self.settings.library_dir.is_empty(),
-                        egui::Button::new("Use default"),
+                        egui::Button::new(tr!("Use default")),
                     )
                     .clicked();
             });
-            widgets::form_row(ui, &p, "Mode", |ui| {
+            widgets::form_row(ui, &p, tr!("Mode"), |ui| {
                 ui.label(
                     RichText::new(if self.paths.portable {
-                        "Portable — settings are stored next to SentinelTask.exe"
+                        tr!("Portable — settings are stored next to SentinelTask.exe")
                     } else {
-                        "Installed — create a file named “portable” next to the .exe to go portable"
+                        tr!("Installed — create a file named “portable” next to the .exe to go portable")
                     })
                     .color(p.text_dim),
                 );
@@ -808,7 +860,7 @@ impl SentinelApp {
         });
 
         if pick_dir {
-            if let Some(d) = platform::pick_folder_dialog("Choose library folder", Some(&self.library.dir)) {
+            if let Some(d) = platform::pick_folder_dialog(tr!("Choose library folder"), Some(&self.library.dir)) {
                 self.settings.library_dir = d.to_string_lossy().into_owned();
                 self.library.set_dir(d);
                 changed = true;
@@ -820,6 +872,11 @@ impl SentinelApp {
             let _ = std::fs::create_dir_all(&d);
             self.library.set_dir(d);
             changed = true;
+        }
+        if let Some(lang) = pick_lang {
+            platform::apply_language(lang);
+            // Hotkey status messages are built per language; refresh them.
+            self.reregister_hotkeys();
         }
         if changed || theme_changed {
             self.mark_settings_dirty();
@@ -835,19 +892,19 @@ impl SentinelApp {
             widgets::card_title(
                 ui,
                 &p,
-                "Updates",
+                tr!("Updates"),
                 Some(if portable {
-                    "Portable copy — you're asked before SentinelTask.exe is replaced."
+                    tr!("Portable copy — you're asked before SentinelTask.exe is replaced.")
                 } else {
-                    "New versions come from SentinelTask's GitHub releases page."
+                    tr!("New versions come from SentinelTask's GitHub releases page.")
                 }),
             );
             if !self.updater.enabled {
                 ui.label(
                     RichText::new(if self.player_mode {
-                        "Standalone players don't update themselves."
+                        tr!("Standalone players don't update themselves.")
                     } else {
-                        "Updates are turned off for this session."
+                        tr!("Updates are turned off for this session.")
                     })
                     .color(p.text_dim),
                 );
@@ -858,24 +915,28 @@ impl SentinelApp {
                 ui,
                 &p,
                 &mut u.check_automatically,
-                "Check for updates automatically",
-                "When SentinelTask starts and every few hours. Only the version is fetched from GitHub; nothing \
-                 about you is sent.",
+                tr!("Check for updates automatically"),
+                tr!(
+                    "When SentinelTask starts and every few hours. Only the version is fetched from GitHub; nothing \
+                 about you is sent."
+                ),
             );
             if !portable {
                 *changed |= widgets::toggle_row(
                     ui,
                     &p,
                     &mut u.install_automatically,
-                    "Install updates automatically",
-                    "Downloads new versions in the background and installs them when you close SentinelTask. \
-                     A running macro is never interrupted.",
+                    tr!("Install updates automatically"),
+                    tr!(
+                        "Downloads new versions in the background and installs them when you close SentinelTask. \
+                     A running macro is never interrupted."
+                    ),
                 );
             }
             if !u.skipped_version.is_empty() {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("Skipping version {}", u.skipped_version)).color(p.text_dim));
-                    if ui.small_button("Don't skip").clicked() {
+                    ui.label(RichText::new(tr!("Skipping version {}", u.skipped_version)).color(p.text_dim));
+                    if ui.small_button(tr!("Don't skip")).clicked() {
                         u.skipped_version.clear();
                         *changed = true;
                     }
@@ -888,33 +949,33 @@ impl SentinelApp {
                 let working = self.updater.is_working();
                 match (&phase, pending) {
                     (_, Some(_)) | (Phase::Ready(_), _) => {
-                        if widgets::primary_button(ui, &p, "Restart and update").clicked() {
+                        if widgets::primary_button(ui, &p, tr!("Restart and update")).clicked() {
                             self.update_now(&ctx);
                         }
                     }
                     (Phase::Available(_), _) => {
                         let label = if portable {
-                            "Replace and restart"
+                            tr!("Replace and restart")
                         } else {
-                            "Update and restart"
+                            tr!("Update and restart")
                         };
                         if widgets::primary_button(ui, &p, label).clicked() {
                             self.update_now(&ctx);
                         }
                     }
                     (Phase::Downloading { .. }, _) => {
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr!("Cancel")).clicked() {
                             self.updater.cancel();
                         }
                     }
                     _ => {
-                        if ui.add_enabled(!working, egui::Button::new("Check now")).clicked() {
+                        if ui.add_enabled(!working, egui::Button::new(tr!("Check now"))).clicked() {
                             self.updater.check(true, self.settings.updates.install_automatically);
                         }
                     }
                 }
                 let status = match pending {
-                    Some(v) => format!("Version {v} is ready — it installs when SentinelTask closes"),
+                    Some(v) => tr!("Version {v} is ready — it installs when SentinelTask closes", v = v),
                     None => crate::update::describe(&phase),
                 };
                 ui.label(RichText::new(status).color(p.text_dim));
@@ -942,8 +1003,8 @@ impl SentinelApp {
         widgets::page_header(
             ui,
             &p,
-            "About SentinelTask",
-            "A modern, reliable successor to TinyTask.",
+            tr!("About SentinelTask"),
+            tr!("A modern, reliable successor to TinyTask."),
         );
         widgets::card(ui, &p, |ui| {
             ui.horizontal(|ui| {
@@ -951,17 +1012,14 @@ impl SentinelApp {
                 ui.vertical(|ui| {
                     ui.label(RichText::new("SentinelTask").size(22.0).strong());
                     ui.label(
-                        RichText::new(format!(
-                            "Version {}  ·  MIT licence  ·  64-bit",
-                            sentinel_core::APP_VERSION
-                        ))
-                        .color(p.text_dim),
+                        RichText::new(tr!("Version {}  ·  MIT licence  ·  64-bit", sentinel_core::APP_VERSION))
+                            .color(p.text_dim),
                     );
                     ui.horizontal(|ui| {
-                        if ui.link("Release page").clicked() {
+                        if ui.link(tr!("Release page")).clicked() {
                             platform::open_url(crate::update::RELEASES_PAGE);
                         }
-                        if self.updater.enabled && ui.link("Check for updates").clicked() {
+                        if self.updater.enabled && ui.link(tr!("Check for updates")).clicked() {
                             self.page = Page::Settings;
                             self.updater.check(true, self.settings.updates.install_automatically);
                         }
@@ -969,15 +1027,15 @@ impl SentinelApp {
                 });
             });
             ui.add_space(8.0);
-            ui.label(RichText::new("What it fixes compared to TinyTask").strong());
+            ui.label(RichText::new(tr!("What it fixes compared to TinyTask")).strong());
             for line in [
-                "Exact clicks on scaled (125 %, 150 %…) and multi-monitor setups — fully DPI aware.",
-                "Works in games: hardware scan codes for keys, raw relative motion for 3D cameras.",
-                "No stuck keys: everything held is released on stop, pause, crash or exit.",
-                "Drift-free timing for long loops, with a high-resolution timer.",
-                "Your hotkeys never end up inside the macro; clicks on SentinelTask are ignored.",
-                "Keeps the PC awake, can pause when the game loses focus, and warns about admin windows.",
-                "Edit macros, rebind every hotkey, import TinyTask .rec files, auto-clicker built in.",
+                tr!("Exact clicks on scaled (125 %, 150 %…) and multi-monitor setups — fully DPI aware."),
+                tr!("Works in games: hardware scan codes for keys, raw relative motion for 3D cameras."),
+                tr!("No stuck keys: everything held is released on stop, pause, crash or exit."),
+                tr!("Drift-free timing for long loops, with a high-resolution timer."),
+                tr!("Your hotkeys never end up inside the macro; clicks on SentinelTask are ignored."),
+                tr!("Keeps the PC awake, can pause when the game loses focus, and warns about admin windows."),
+                tr!("Edit macros, rebind every hotkey, import TinyTask .rec files, auto-clicker built in."),
             ] {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(10.0, 18.0), egui::Sense::hover());
@@ -988,20 +1046,25 @@ impl SentinelApp {
         });
         ui.add_space(12.0);
         widgets::card(ui, &p, |ui| {
-            widgets::card_title(ui, &p, "Diagnostics", Some("Useful when reporting a problem."));
+            widgets::card_title(
+                ui,
+                &p,
+                tr!("Diagnostics"),
+                Some(tr!("Useful when reporting a problem.")),
+            );
             let s = self.screen;
             let rows = [
                 (
-                    "Running as",
+                    tr!("Running as"),
                     if self.elevated {
-                        "Administrator".to_string()
+                        tr!("Administrator").to_string()
                     } else {
-                        "Standard user".to_string()
+                        tr!("Standard user").to_string()
                     },
                 ),
                 (
-                    "Screen",
-                    format!(
+                    tr!("Screen"),
+                    tr!(
                         "{}×{} virtual desktop at {}, primary {}×{}, {} DPI",
                         s.desktop.w,
                         s.desktop.h,
@@ -1011,18 +1074,18 @@ impl SentinelApp {
                         s.dpi
                     ),
                 ),
-                ("Timer", self.sleeper_kind.to_string()),
+                (tr!("Timer"), self.sleeper_kind.to_string()),
                 (
-                    "Input capture",
+                    tr!("Input capture"),
                     if self.service.is_functional() {
-                        "Low-level hooks + Raw Input".into()
+                        tr!("Low-level hooks + Raw Input").into()
                     } else {
-                        "Unavailable on this OS".to_string()
+                        tr!("Unavailable on this OS").to_string()
                     },
                 ),
-                ("Settings", self.paths.settings_file().display().to_string()),
+                (tr!("Settings"), self.paths.settings_file().display().to_string()),
                 (
-                    "Log",
+                    tr!("Log"),
                     crate::logging::path()
                         .map(|p| p.display().to_string())
                         .unwrap_or_default(),
@@ -1041,26 +1104,30 @@ impl SentinelApp {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 if let Some(log) = crate::logging::path() {
-                    if ui.button("Open log folder").clicked() {
+                    if ui.button(tr!("Open log folder")).clicked() {
                         if let Some(d) = log.parent() {
                             platform::open_folder(d);
                         }
                     }
                 }
-                if !self.elevated && ui.button("Restart as administrator").clicked() {
+                if !self.elevated && ui.button(tr!("Restart as administrator")).clicked() {
                     self.restart_elevated();
                 }
             });
         });
         ui.add_space(12.0);
-        widgets::banner(
-            ui,
-            &p,
-            BannerKind::Info,
-            "Use responsibly",
-            "SentinelTask automates your own mouse and keyboard. Many online games forbid automation in their rules — check before you use it there.",
-            &[],
-        );
+        widgets::card(ui, &p, |ui| {
+            widgets::card_title(ui, &p, tr!("Disclaimer"), None);
+            for para in [
+                tr!("This is an unofficial Simplified Chinese fork of DestroyersTaken/SentinelTask, not affiliated with or endorsed by the original authors. The original project is Copyright (c) SentinelTask contributors, licensed under the MIT License."),
+                tr!("Provided “as is”, without warranty of any kind. The authors and contributors are not liable for any data loss, account bans, device or software malfunction, lost profits, or other damages arising from its use."),
+                tr!("Use it only for lawful automation of your own mouse and keyboard on your own devices. Do not use it for cheating in online games, bypassing anti-cheat or security measures, violating any terms of service or law, or infringing the rights of others. Automation may violate some games' or services' terms; you bear all consequences."),
+                tr!("This software records and replays keyboard and mouse input and may be flagged by antivirus software; only run copies from sources you trust. Automatic updates come from this fork's GitHub Releases."),
+            ] {
+                ui.label(RichText::new(para).size(12.5).color(p.text_dim));
+                ui.add_space(4.0);
+            }
+        });
     }
 }
 

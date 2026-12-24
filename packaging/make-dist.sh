@@ -27,6 +27,7 @@ mkdir -p "$STAGE/SentinelTask"
 cp "$EXE" "$STAGE/SentinelTask/SentinelTask.exe"
 cp README.md "$STAGE/SentinelTask/README.md"
 cp LICENSE "$STAGE/SentinelTask/LICENSE.txt"
+cp DISCLAIMER.md "$STAGE/SentinelTask/DISCLAIMER.md"
 cp packaging/portable.txt "$STAGE/SentinelTask/portable.txt"
 (cd "$STAGE" && zip -q -9 -r "../SentinelTask-$VERSION-portable.zip" SentinelTask)
 

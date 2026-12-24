@@ -88,6 +88,44 @@ pub fn palette(theme: Theme) -> Palette {
     }
 }
 
+/// Load a system CJK font as a fallback so Chinese UI text renders instead
+/// of empty boxes. The default egui fonts only cover Latin scripts.
+pub fn install_cjk_font(ctx: &egui::Context) {
+    use egui::epaint::text::{FontData, FontInsert, FontPriority, InsertFontFamily};
+    use egui::FontFamily;
+
+    let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:////Windows".to_string());
+    let dir = std::path::Path::new(&windir).join("Fonts");
+    // Common Simplified Chinese fonts, best first.
+    let candidates = [
+        "msyh.ttc",
+        "msyh.ttf",
+        "simhei.ttf",
+        "simsun.ttc",
+        "Deng.ttf",
+        "NotoSansSC-VF.ttf",
+    ];
+    let Some(bytes) = candidates
+        .iter()
+        .filter_map(|name| std::fs::read(dir.join(name)).ok())
+        .find(|b| b.len() > 100_000)
+    else {
+        return;
+    };
+    let data = FontData::from_owned(bytes);
+    let families = vec![
+        InsertFontFamily {
+            family: FontFamily::Proportional,
+            priority: FontPriority::Lowest,
+        },
+        InsertFontFamily {
+            family: FontFamily::Monospace,
+            priority: FontPriority::Lowest,
+        },
+    ];
+    ctx.add_font(FontInsert::new("cjk-fallback", data, families));
+}
+
 pub const RADIUS: u8 = 10;
 pub const RADIUS_SMALL: u8 = 7;
 

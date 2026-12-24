@@ -1,6 +1,7 @@
 //! The Recorder page (home) and the standalone-player page.
 
 use eframe::egui::{self, vec2, RichText};
+use sentinel_core::tr;
 
 use sentinel_core::playback::{MouseMode, PlaybackOptions, Repeat, MAX_SPEED, MIN_SPEED};
 use sentinel_core::util::{format_clock_us, format_duration_us};
@@ -30,24 +31,25 @@ impl SentinelApp {
                 ui,
                 &p,
                 BannerKind::Info,
-                "Preview build",
-                "Recording and playback need Windows. This build only shows the interface.",
+                tr!("Preview build"),
+                tr!("Recording and playback need Windows. This build only shows the interface."),
                 &[],
             );
             ui.add_space(8.0);
         }
         if let Some(proc_name) = self.elevation_problem() {
-            let text = format!(
+            let text = tr!(
                 "{proc_name} runs as administrator. Windows blocks normal programs from controlling it, \
-                 so clicks and keys would silently do nothing. Restart SentinelTask as administrator to fix this."
+                 so clicks and keys would silently do nothing. Restart SentinelTask as administrator to fix this.",
+                proc_name = proc_name
             );
             if widgets::banner(
                 ui,
                 &p,
                 BannerKind::Warn,
-                "Target window is elevated",
+                tr!("Target window is elevated"),
                 &text,
-                &["Restart as admin"],
+                &[tr!("Restart as admin")],
             )
             .is_some()
             {
@@ -60,9 +62,9 @@ impl SentinelApp {
                 ui,
                 &p,
                 BannerKind::Info,
-                &format!("SentinelTask {v} is ready"),
-                "It installs automatically when you close SentinelTask — or restart now to update.",
-                &["Restart now"],
+                &tr!("SentinelTask {v} is ready", v = v),
+                tr!("It installs automatically when you close SentinelTask — or restart now to update."),
+                &[tr!("Restart now")],
             )
             .is_some()
             {
@@ -86,9 +88,9 @@ impl SentinelApp {
                 ui,
                 &p,
                 BannerKind::Warn,
-                "Some hotkeys aren't available",
+                tr!("Some hotkeys aren't available"),
                 &failed.join("\n"),
-                &["Change hotkeys"],
+                &[tr!("Change hotkeys")],
             )
             .is_some()
             {
@@ -103,8 +105,8 @@ impl SentinelApp {
         widgets::page_header(
             ui,
             &p,
-            "Recorder",
-            "Record your mouse and keyboard once, then replay it exactly — as often as you like.",
+            tr!("Recorder"),
+            tr!("Record your mouse and keyboard once, then replay it exactly — as often as you like."),
         );
         self.warnings(ui);
         self.controls_card(ui);
@@ -115,7 +117,7 @@ impl SentinelApp {
     pub fn page_player(&mut self, ui: &mut egui::Ui) {
         let p = self.palette;
         let name = self.doc.as_ref().map(|d| d.mac.meta.name.clone()).unwrap_or_default();
-        widgets::page_header(ui, &p, &name, "Standalone SentinelTask player");
+        widgets::page_header(ui, &p, &name, tr!("Standalone SentinelTask player"));
         self.warnings(ui);
         self.controls_card(ui);
         ui.add_space(12.0);
@@ -124,7 +126,7 @@ impl SentinelApp {
             let screen = self.screen;
             let last = self.last_foreign_window.clone();
             widgets::card(ui, &p, |ui| {
-                widgets::card_title(ui, &p, "Playback", None);
+                widgets::card_title(ui, &p, tr!("Playback"), None);
                 ui.add_enabled_ui(idle, |ui| {
                     playback_options_ui(
                         ui,
@@ -157,7 +159,7 @@ impl SentinelApp {
                         ui,
                         &p,
                         if recording { Icon::Stop } else { Icon::Record },
-                        if recording { "Stop" } else { "Record" },
+                        if recording { tr!("Stop") } else { tr!("Record") },
                         &self.hotkey_text(HotkeyAction::Record),
                         p.record,
                         recording,
@@ -175,7 +177,7 @@ impl SentinelApp {
                     ui,
                     &p,
                     if playing { Icon::Stop } else { Icon::Play },
-                    if playing { "Stop" } else { "Play" },
+                    if playing { tr!("Stop") } else { tr!("Play") },
                     &self.hotkey_text(HotkeyAction::Play),
                     p.play,
                     playing,
@@ -193,7 +195,7 @@ impl SentinelApp {
                     ui,
                     &p,
                     if paused { Icon::Play } else { Icon::Pause },
-                    if paused { "Resume" } else { "Pause" },
+                    if paused { tr!("Resume") } else { tr!("Pause") },
                     &self.hotkey_text(HotkeyAction::Pause),
                     p.pause,
                     paused,
@@ -220,21 +222,21 @@ impl SentinelApp {
         match &self.mode {
             Mode::Idle => {
                 if let Some(last) = &self.last_run {
-                    ui.label(RichText::new("Last run").size(12.0).color(p.text_faint));
+                    ui.label(RichText::new(tr!("Last run")).size(12.0).color(p.text_faint));
                     ui.label(RichText::new(last).color(p.text));
                     ui.add_space(4.0);
                 }
                 match self.doc.as_ref() {
                     Some(d) => {
-                        ui.label(RichText::new("Ready to play").size(17.0).strong().color(p.text));
+                        ui.label(RichText::new(tr!("Ready to play")).size(17.0).strong().color(p.text));
                         let total = d
                             .mac
                             .playback
                             .estimated_total_us(d.mac.duration_us())
                             .map(format_duration_us)
-                            .unwrap_or_else(|| "until stopped".into());
+                            .unwrap_or_else(|| tr!("until stopped").into());
                         ui.label(
-                            RichText::new(format!(
+                            RichText::new(tr!(
                                 "{} · {} at {}× · total {}",
                                 d.mac.meta.name,
                                 d.mac.playback.repeat.describe(),
@@ -245,9 +247,14 @@ impl SentinelApp {
                         );
                     }
                     None => {
-                        ui.label(RichText::new("Nothing recorded yet").size(17.0).strong().color(p.text));
                         ui.label(
-                            RichText::new(format!(
+                            RichText::new(tr!("Nothing recorded yet"))
+                                .size(17.0)
+                                .strong()
+                                .color(p.text),
+                        );
+                        ui.label(
+                            RichText::new(tr!(
                                 "Press Record (or {}) and do what you want automated. Press it again to stop.",
                                 self.hotkey_text(HotkeyAction::Record)
                             ))
@@ -257,7 +264,7 @@ impl SentinelApp {
                 }
                 ui.add_space(4.0);
                 ui.label(
-                    RichText::new(format!(
+                    RichText::new(tr!(
                         "Emergency stop: {} — always works, releases every key.",
                         self.hotkey_text(HotkeyAction::EmergencyStop)
                     ))
@@ -268,12 +275,12 @@ impl SentinelApp {
             Mode::RecordCountdown { start_at, .. } => {
                 let s = start_at.saturating_duration_since(std::time::Instant::now()).as_secs() + 1;
                 ui.label(
-                    RichText::new(format!("Recording in {s}…"))
+                    RichText::new(tr!("Recording in {s}…", s = s))
                         .size(26.0)
                         .strong()
                         .color(p.record),
                 );
-                ui.label(RichText::new("Switch to the window you want to automate.").color(p.text_dim));
+                ui.label(RichText::new(tr!("Switch to the window you want to automate.")).color(p.text_dim));
             }
             Mode::Recording { session, .. } => {
                 let t = crate::platform::now_us().saturating_sub(session.start_us());
@@ -283,7 +290,7 @@ impl SentinelApp {
                     ui.painter()
                         .circle_filled(r.center(), 6.0, p.record.gamma_multiply(0.5 + 0.5 * pulse));
                     ui.label(
-                        RichText::new(format!("Recording  {}", format_clock_us(t)))
+                        RichText::new(tr!("Recording  {}", format_clock_us(t)))
                             .size(22.0)
                             .strong()
                             .color(p.text),
@@ -292,12 +299,12 @@ impl SentinelApp {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 26.0;
-                    widgets::stat(ui, &p, &session.clicks.to_string(), "clicks");
-                    widgets::stat(ui, &p, &session.keys.to_string(), "key presses");
-                    widgets::stat(ui, &p, &session.moves.to_string(), "mouse samples");
+                    widgets::stat(ui, &p, &session.clicks.to_string(), tr!("clicks"));
+                    widgets::stat(ui, &p, &session.keys.to_string(), tr!("key presses"));
+                    widgets::stat(ui, &p, &session.moves.to_string(), tr!("mouse samples"));
                 });
                 ui.label(
-                    RichText::new("Clicks on SentinelTask itself are not recorded.")
+                    RichText::new(tr!("Clicks on SentinelTask itself are not recorded."))
                         .size(12.0)
                         .color(p.text_faint),
                 );
@@ -305,13 +312,11 @@ impl SentinelApp {
             Mode::Playing { handle } => {
                 let s = handle.status();
                 let (title, col) = match &s.state {
-                    RunState::Paused(PauseReason::User) => ("Paused".to_string(), p.pause),
-                    RunState::Paused(PauseReason::WaitingForWindow(w)) => (format!("Waiting for {w}"), p.pause),
-                    RunState::Countdown { remaining_ms } => {
-                        (format!("Starting in {}…", remaining_ms / 1000 + 1), p.play)
-                    }
-                    RunState::WaitingForModifiers => ("Release Ctrl / Alt / Shift…".to_string(), p.play),
-                    _ => ("Playing".to_string(), p.play),
+                    RunState::Paused(PauseReason::User) => (tr!("Paused").to_string(), p.pause),
+                    RunState::Paused(PauseReason::WaitingForWindow(w)) => (tr!("Waiting for {w}", w = w), p.pause),
+                    RunState::Countdown { remaining_ms } => (tr!("Starting in {}…", remaining_ms / 1000 + 1), p.play),
+                    RunState::WaitingForModifiers => (tr!("Release Ctrl / Alt / Shift…").to_string(), p.play),
+                    _ => (tr!("Playing").to_string(), p.play),
                 };
                 ui.label(RichText::new(title).size(22.0).strong().color(col));
                 ui.add_space(4.0);
@@ -324,31 +329,39 @@ impl SentinelApp {
                     let total = s
                         .total_passes
                         .map(|t| format!(" / {t}"))
-                        .unwrap_or_else(|| " / forever".into());
-                    widgets::stat(ui, &p, &format!("{}{total}", s.pass), "pass");
-                    widgets::stat(ui, &p, &format_clock_us(s.elapsed_us), "elapsed");
+                        .unwrap_or_else(|| tr!(" / forever").into());
+                    widgets::stat(ui, &p, &format!("{}{total}", s.pass), tr!("pass"));
+                    widgets::stat(ui, &p, &format_clock_us(s.elapsed_us), tr!("elapsed"));
                     if let Some(est) = s.estimated_total_us {
-                        widgets::stat(ui, &p, &format_clock_us(est.saturating_sub(s.elapsed_us)), "remaining");
+                        widgets::stat(
+                            ui,
+                            &p,
+                            &format_clock_us(est.saturating_sub(s.elapsed_us)),
+                            tr!("remaining"),
+                        );
                     }
                 });
                 if s.total_passes != Some(s.pass)
                     && ui
-                        .small_button("Stop after this loop")
-                        .on_hover_text("Let the current pass finish, then stop")
+                        .small_button(tr!("Stop after this loop"))
+                        .on_hover_text(tr!("Let the current pass finish, then stop"))
                         .clicked()
                 {
                     handle.finish_after_pass();
                 }
                 if let RunState::Paused(PauseReason::WaitingForWindow(w)) = &s.state {
                     ui.label(
-                        RichText::new(format!("Focus guard: playback resumes when {w} is the active window."))
-                            .size(12.0)
-                            .color(p.text_faint),
+                        RichText::new(tr!(
+                            "Focus guard: playback resumes when {w} is the active window.",
+                            w = w
+                        ))
+                        .size(12.0)
+                        .color(p.text_faint),
                     );
                 }
                 if s.shifted_us > 0 {
                     ui.label(
-                        RichText::new(format!(
+                        RichText::new(tr!(
                             "PC stalled for {} — timing re-synced.",
                             format_duration_us(s.shifted_us)
                         ))
@@ -358,9 +371,14 @@ impl SentinelApp {
                 }
             }
             Mode::Clicking { handle } => {
-                ui.label(RichText::new("Auto-clicker running").size(20.0).strong().color(p.play));
                 ui.label(
-                    RichText::new(format!(
+                    RichText::new(tr!("Auto-clicker running"))
+                        .size(20.0)
+                        .strong()
+                        .color(p.play),
+                );
+                ui.label(
+                    RichText::new(tr!(
                         "{} clicks · {}",
                         handle.clicks(),
                         format_clock_us(handle.elapsed_us())
@@ -383,12 +401,12 @@ impl SentinelApp {
                 widgets::card_title(
                     ui,
                     &p,
-                    "No macro loaded",
-                    Some("Record something, or open a saved macro or a TinyTask .rec file."),
+                    tr!("No macro loaded"),
+                    Some(tr!("Record something, or open a saved macro or a TinyTask .rec file.")),
                 );
                 ui.horizontal(|ui| {
-                    open = widgets::tool_button(ui, &p, Icon::Folder, "Open…", idle).clicked();
-                    lib = widgets::tool_button(ui, &p, Icon::Library, "Library", true).clicked();
+                    open = widgets::tool_button(ui, &p, Icon::Folder, tr!("Open…"), idle).clicked();
+                    lib = widgets::tool_button(ui, &p, Icon::Library, tr!("Library"), true).clicked();
                 });
             });
             if open {
@@ -408,30 +426,30 @@ impl SentinelApp {
                     egui::TextEdit::singleline(&mut doc.mac.meta.name)
                         .font(egui::FontId::proportional(17.0))
                         .desired_width((ui.available_width() - 110.0).clamp(160.0, 420.0))
-                        .hint_text("Macro name"),
+                        .hint_text(tr!("Macro name")),
                 );
                 if r.changed() {
                     doc.dirty = true;
                 }
                 if doc.dirty {
-                    widgets::pill(ui, "Unsaved", p.warn_fg, p.warn_bg);
+                    widgets::pill(ui, tr!("Unsaved"), p.warn_fg, p.warn_bg);
                 } else if doc.path.is_some() {
-                    widgets::pill(ui, "Saved", p.play, p.ok_bg);
+                    widgets::pill(ui, tr!("Saved"), p.play, p.ok_bg);
                 }
             });
             ui.add_space(2.0);
             ui.horizontal_wrapped(|ui| {
-                if widgets::tool_button(ui, &p, Icon::Save, "Save", idle && doc.dirty).on_hover_text("Ctrl+S").clicked() {
+                if widgets::tool_button(ui, &p, Icon::Save, tr!("Save"), idle && doc.dirty).on_hover_text("Ctrl+S").clicked() {
                     act.save = true;
                 }
-                if widgets::tool_button(ui, &p, Icon::Save, "Save as…", idle).clicked() {
+                if widgets::tool_button(ui, &p, Icon::Save, tr!("Save as…"), idle).clicked() {
                     act.save_as = true;
                 }
-                if widgets::tool_button(ui, &p, Icon::Edit, "Edit events", idle).clicked() {
+                if widgets::tool_button(ui, &p, Icon::Edit, tr!("Edit events"), idle).clicked() {
                     act.edit = true;
                 }
-                if widgets::tool_button(ui, &p, Icon::Import, "Export .exe", idle)
-                    .on_hover_text("Create a standalone player that runs this macro without installing anything (like TinyTask's Compile EXE)")
+                if widgets::tool_button(ui, &p, Icon::Import, tr!("Export .exe"), idle)
+                    .on_hover_text(tr!("Create a standalone player that runs this macro without installing anything (like TinyTask's Compile EXE)"))
                     .clicked()
                 {
                     act.export = true;
@@ -441,15 +459,15 @@ impl SentinelApp {
             let st = doc.mac.stats();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 30.0;
-                widgets::stat(ui, &p, &format_duration_us(st.duration_us), "length");
-                widgets::stat(ui, &p, &st.clicks.to_string(), "clicks");
-                widgets::stat(ui, &p, &st.key_presses.to_string(), "key presses");
-                widgets::stat(ui, &p, &(st.moves + st.deltas).to_string(), "mouse samples");
-                widgets::stat(ui, &p, &st.events.to_string(), "events");
+                widgets::stat(ui, &p, &format_duration_us(st.duration_us), tr!("length"));
+                widgets::stat(ui, &p, &st.clicks.to_string(), tr!("clicks"));
+                widgets::stat(ui, &p, &st.key_presses.to_string(), tr!("key presses"));
+                widgets::stat(ui, &p, &(st.moves + st.deltas).to_string(), tr!("mouse samples"));
+                widgets::stat(ui, &p, &st.events.to_string(), tr!("events"));
             });
             let mut info = Vec::new();
             if let Some(s) = doc.mac.meta.screen {
-                info.push(format!(
+                info.push(tr!(
                     "Recorded on {}×{} at {}% scale",
                     s.desktop.w,
                     s.desktop.h,
@@ -457,7 +475,7 @@ impl SentinelApp {
                 ));
             }
             if let Some(t) = &doc.mac.meta.target {
-                info.push(format!("in {}", t.process));
+                info.push(tr!("in {}", t.process));
             }
             if let Some(path) = &doc.path {
                 info.push(path.display().to_string());
@@ -472,11 +490,11 @@ impl SentinelApp {
 
         widgets::card(ui, &p, |ui| {
             ui.horizontal(|ui| {
-                widgets::card_title(ui, &p, "Playback options", Some("Saved with this macro."));
+                widgets::card_title(ui, &p, tr!("Playback options"), Some(tr!("Saved with this macro.")));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .add_enabled(idle, egui::Button::new("Use for new recordings"))
-                        .on_hover_text("Make these the defaults for future recordings")
+                        .add_enabled(idle, egui::Button::new(tr!("Use for new recordings")))
+                        .on_hover_text(tr!("Make these the defaults for future recordings"))
                         .clicked()
                     {
                         act.set_defaults = true;
@@ -518,7 +536,7 @@ impl SentinelApp {
                 ..defaults
             };
             self.mark_settings_dirty();
-            self.toast(super::app::ToastKind::Ok, "New recordings will use these options.");
+            self.toast(super::app::ToastKind::Ok, tr!("New recordings will use these options."));
         }
     }
 }
@@ -541,7 +559,7 @@ pub fn playback_options_ui(
 ) -> bool {
     let mut changed = false;
 
-    widgets::form_row(ui, p, "Speed", |ui| {
+    widgets::form_row(ui, p, tr!("Speed"), |ui| {
         // Logarithmic slider so 0.5× and 50× are both easy to hit.
         let mut s = o.speed.clamp(MIN_SPEED, MAX_SPEED);
         let r = ui.add(
@@ -578,16 +596,16 @@ pub fn playback_options_ui(
         Repeat::Forever => R::Forever,
         Repeat::Duration { .. } => R::Duration,
     };
-    widgets::form_row(ui, p, "Repeat", |ui| {
+    widgets::form_row(ui, p, tr!("Repeat"), |ui| {
         if widgets::segmented(
             ui,
             p,
             &mut kind,
             &[
-                (R::Once, "Once"),
-                (R::Times, "Times"),
-                (R::Forever, "Forever"),
-                (R::Duration, "For a time"),
+                (R::Once, tr!("Once")),
+                (R::Times, tr!("Times")),
+                (R::Forever, tr!("Forever")),
+                (R::Duration, tr!("For a time")),
             ],
         ) {
             o.repeat = match kind {
@@ -601,17 +619,17 @@ pub fn playback_options_ui(
         match &mut o.repeat {
             Repeat::Times { count } if kind == R::Times => {
                 changed |= ui
-                    .add(egui::DragValue::new(count).range(2..=10_000_000).suffix(" times"))
+                    .add(egui::DragValue::new(count).range(2..=10_000_000).suffix(tr!(" times")))
                     .changed();
             }
             Repeat::Duration { secs } => {
                 let mut h = *secs / 3600;
                 let mut m = (*secs % 3600) / 60;
                 let c1 = ui
-                    .add(egui::DragValue::new(&mut h).range(0..=999).suffix(" h"))
+                    .add(egui::DragValue::new(&mut h).range(0..=999).suffix(tr!(" h")))
                     .changed();
                 let c2 = ui
-                    .add(egui::DragValue::new(&mut m).range(0..=59).suffix(" min"))
+                    .add(egui::DragValue::new(&mut m).range(0..=59).suffix(tr!(" min")))
                     .changed();
                 if c1 || c2 {
                     *secs = (h * 3600 + m * 60).max(60);
@@ -625,12 +643,12 @@ pub fn playback_options_ui(
         hint(
             ui,
             p,
-            "The loop that is running when time is up gets to finish, so nothing stops half-way.",
+            tr!("The loop that is running when time is up gets to finish, so nothing stops half-way."),
         );
     }
 
     if !matches!(o.repeat, Repeat::Times { count: 1 }) {
-        widgets::form_row(ui, p, "Pause between", |ui| {
+        widgets::form_row(ui, p, tr!("Pause between"), |ui| {
             changed |= ui
                 .add(
                     egui::DragValue::new(&mut o.loop_delay_ms)
@@ -639,18 +657,18 @@ pub fn playback_options_ui(
                         .suffix(" ms"),
                 )
                 .changed();
-            ui.label(RichText::new("between loops").color(p.text_faint));
+            ui.label(RichText::new(tr!("between loops")).color(p.text_faint));
         });
     }
 
-    widgets::form_row(ui, p, "Mouse", |ui| {
+    widgets::form_row(ui, p, tr!("Mouse"), |ui| {
         changed |= widgets::segmented(
             ui,
             p,
             &mut o.mouse_mode,
             &[
-                (MouseMode::Absolute, "Exact positions"),
-                (MouseMode::Relative, "Relative (3D games)"),
+                (MouseMode::Absolute, tr!("Exact positions")),
+                (MouseMode::Relative, tr!("Relative (3D games)")),
             ],
         );
     });
@@ -659,9 +677,11 @@ pub fn playback_options_ui(
         p,
         match o.mouse_mode {
             MouseMode::Absolute => {
-                "Moves the cursor to the exact recorded spots. Best for apps, browsers and 2D games."
+                tr!("Moves the cursor to the exact recorded spots. Best for apps, browsers and 2D games.")
             }
-            MouseMode::Relative => "Replays raw mouse movement. Use for games that lock the cursor to turn the camera.",
+            MouseMode::Relative => {
+                tr!("Replays raw mouse movement. Use for games that lock the cursor to turn the camera.")
+            }
         },
     );
     ui.add_space(4.0);
@@ -673,31 +693,43 @@ pub fn playback_options_ui(
             ui,
             p,
             &mut o.scale_to_screen,
-            "Fit to current screen",
-            &format!(
+            tr!("Fit to current screen"),
+            &tr!(
                 "Recorded on {}×{}, this screen is {}×{}. Scales click positions to match.",
-                r.desktop.w, r.desktop.h, current.desktop.w, current.desktop.h
+                r.desktop.w,
+                r.desktop.h,
+                current.desktop.w,
+                current.desktop.h
             ),
         );
     }
 
     let target_name = target.as_ref().map(|t| t.process.clone()).unwrap_or_default();
     let desc = if target_name.is_empty() {
-        "Pause automatically whenever the target window isn't in front, and resume when it is.".to_string()
+        tr!("Pause automatically whenever the target window isn't in front, and resume when it is.").to_string()
     } else {
-        format!("Pause automatically while {target_name} isn't the active window, then resume.")
+        tr!(
+            "Pause automatically while {target_name} isn't the active window, then resume.",
+            target_name = target_name
+        )
     };
-    changed |= widgets::toggle_row(ui, p, &mut o.focus_guard, "Only play into the target window", &desc);
+    changed |= widgets::toggle_row(
+        ui,
+        p,
+        &mut o.focus_guard,
+        tr!("Only play into the target window"),
+        &desc,
+    );
     if o.focus_guard {
         ui.horizontal(|ui| {
             ui.add_space(4.0);
-            ui.label(RichText::new("Target program:").color(p.text_dim));
+            ui.label(RichText::new(tr!("Target program:")).color(p.text_dim));
             let mut name = target_name.clone();
             if ui
                 .add(
                     egui::TextEdit::singleline(&mut name)
                         .desired_width(200.0)
-                        .hint_text("e.g. notepad.exe"),
+                        .hint_text(tr!("e.g. notepad.exe")),
                 )
                 .changed()
             {
@@ -714,7 +746,7 @@ pub fn playback_options_ui(
             if let Some(w) = last_window {
                 if !w.process.is_empty()
                     && !w.matches_process(&target_name)
-                    && ui.button(format!("Use {}", w.process)).clicked()
+                    && ui.button(tr!("Use {}", w.process)).clicked()
                 {
                     *target = Some(TargetWindow {
                         process: w.process.clone(),
@@ -729,8 +761,8 @@ pub fn playback_options_ui(
         ui,
         p,
         &mut o.clicks_only,
-        "Clicks only",
-        "Skip recorded mouse movement and just click at each spot. Faster and immune to motion drift.",
+        tr!("Clicks only"),
+        tr!("Skip recorded mouse movement and just click at each spot. Faster and immune to motion drift."),
     );
     changed
 }
